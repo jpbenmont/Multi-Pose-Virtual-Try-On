@@ -187,6 +187,7 @@ function showResult(job, item) {
   el("cmp-before-clip").classList.remove("hidden");
   el("split-handle").classList.remove("hidden");
   el("tag-before").classList.remove("hidden");
+  el("tag-after").textContent = "AFTER";
   el("tag-after").classList.remove("hidden");
   setSplitPercent(50);
 
@@ -288,9 +289,28 @@ async function runTryOn() {
   const btn = el("btn-run");
   btn.disabled = true;
   btn.textContent = "Generating…";
+
+  // Immediately navigate to the Try-On Result page so the user watches live progress.
+  switchView("result");
   el("progress-strip").classList.remove("hidden");
   el("progress-fill").style.width = "10%";
-  el("progress-text").textContent = "Starting try-on…";
+  el("progress-text").textContent = "Uploading & starting try-on…";
+  el("active-meta").textContent = `Generating ${poseFiles.length} pose${poseFiles.length > 1 ? "s" : ""}…`;
+  el("pose-warning").classList.add("hidden");
+  el("dl-single").classList.add("hidden");
+  el("dl-compare").classList.add("hidden");
+  el("dl-grid").classList.add("hidden");
+  el("dl-zip").classList.add("hidden");
+  // Show the user's uploaded photo on the stage immediately while generating.
+  const previewUrl = URL.createObjectURL(poseFiles[0]);
+  el("stage-empty").classList.add("hidden");
+  el("cmp-after").src = previewUrl;
+  el("cmp-after").classList.remove("hidden");
+  el("cmp-before-clip").classList.add("hidden");
+  el("split-handle").classList.add("hidden");
+  el("tag-before").classList.add("hidden");
+  el("tag-after").textContent = "GENERATING…";
+  el("tag-after").classList.remove("hidden");
 
   const form = new FormData();
   poseFiles.forEach((f) => form.append("poses", f));
