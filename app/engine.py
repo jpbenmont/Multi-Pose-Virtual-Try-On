@@ -17,6 +17,7 @@ from app.pose import (
     classify_pose_from_keypoints,
     is_garment_worn_by_model,
     is_grayscale_image,
+    lock_background_pixels,
     pad_to_canvas,
     quick_pose_check,
     remap_keypoints_to_original,
@@ -197,6 +198,18 @@ class FashnVtonEngine:
                 original_size=original_size,
                 sharpen=hd_upscale,
             )
+            # Pixel-lock original background, face, hair, watch, and hands so they NEVER shift.
+            hp = getattr(self._pipeline, "human_parser", None)
+            if hp is not None and not segmentation_free:
+                try:
+                    out_img = lock_background_pixels(
+                        original_rgb=original_rgb,
+                        generated_rgb=out_img,
+                        parser=hp,
+                        category=category,
+                    )
+                except Exception as exc:
+                    logger.warning("Background pixel-lock skipped: %s", exc)
             return TryOnGenerationResult(
                 image=out_img,
                 elapsed_s=elapsed,

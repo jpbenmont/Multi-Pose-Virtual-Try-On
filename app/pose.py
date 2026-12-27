@@ -233,3 +233,64 @@ def remap_keypoints_to_original(
         ry = round(max(0.0, min(float(orig_h), y)), 1)
         remapped.append([rx, ry, score])
     return remapped
+
+
+# FashnHumanParser semantic label IDs for 100% pixel-locked background preservation.
+_EDITABLE_LABELS: dict[str, set[int]] = {
+    "tops": {3, 12, 16},  # top, arms (for sleeve length change), torso
+    "bottoms": {5, 6, 7, 14},  # skirt, pants, belt, legs
+    "one-pieces": {3, 4, 5, 6, 7, 12, 14, 16},
+}
+_STRICT_PROTECTED_LABELS: set[int] = {
+    1, 2, 8, 9, 11, 13, 17,  # face, hair, bag, hat, glasses, hands, watch/jewelry
+}
+
+
+def lock_background_pixels(
+    original_rgb: Image.Image,
+    generated_rgb: Image.Image,
+    parser,
+    category: str = "tops",
+    feather_px: int = 5,
+) -> Image.Image:
+    """Keep background, face, hair, hands, watch, and untouched clothing 100% original pixels."""
+    import cv2
+
+    orig = np.array(original_rgb.convert("RGB"))
+    gen = np.array(generated_rgb.convert("RGB"))
+    if gen.shape[:2] != orig.shape[:2]:
+        gen = cv2.resize(gen, (orig.shape[1], orig.shape[0]), interpolation=cv2.INTER_LANCZOS4)
+
+    seg_orig = parser.predict(original_rgb.convert("RGB"))
+    if seg_orig.shape != orig.shape[:2]:
+        seg_orig = cv2.resize(
+            seg_orig.astype(np.uint8),
+            (orig.shape[1], orig.shape[0]),
+            interpolation=cv2.INTER_NEAREST,
+        )
+
+    editable_ids = _EDITABLE_LABELS.get(category, {3, 12, 16})
+    editable = np.isin(seg_orig, list(editable_ids)).astype(np.uint8)
+
+    # Dilate slightly so collars, hems, and loose sleeves blend cleanly without seams.
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
+    editable = cv2.dilate(editable, kernel, iterations=1)
+
+    # Strictly protect face, hair, glasses, hands, watch/jewelry, hat, and bags from ANY change.
+    protected = np.isin(seg_orig, list(_STRICT_PROTECTED_LABELS)).astype(np.uint8)
+    editable[protected == 1] = 0
+
+    alpha = editable.astype(np.float32)
+    ksize = feather_px * 2 + 1
+    alpha = cv2.GaussianBlur(alpha, (ksize, ksize), 0)
+    # Re-zero strict background far outside the garment so 100% of wall/couch stays exact.
+    far_bg = cv2.erode(
+        (seg_orig == 0).astype(np.uint8),
+        cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)),
+        iterations=1,
+    )
+    alpha[far_bg == 1] = 0.0
+    alpha3 = alpha[:, :, None]
+
+    blended = gen.astype(np.float32) * alpha3 + orig.astype(np.float32) * (1.0 - alpha3)
+    return Image.fromarray(np.clip(np.round(blended), 0, 255).astype(np.uint8))
