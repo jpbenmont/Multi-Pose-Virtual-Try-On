@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.composer import build_zip_bundle, make_comparison_image, make_multipose_grid
-from app.config import BENCHMARKS_DIR, STATIC_DIR, settings
+from app.config import BASE_DIR, BENCHMARKS_DIR, STATIC_DIR, settings
 from app.engine import FashnVtonEngine, weights_exist
 from app.pose import BODY_EDGES, load_rgb_image
 from app.schemas import HealthResponse, PoseResultItem, TryOnJobRecord
@@ -67,6 +67,24 @@ if STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 settings.outputs_path.mkdir(parents=True, exist_ok=True)
 app.mount("/outputs", StaticFiles(directory=str(settings.outputs_path)), name="outputs")
+CATALOG_DIR = BASE_DIR / "catalog"
+CATALOG_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/catalog", StaticFiles(directory=str(CATALOG_DIR)), name="catalog")
+
+
+def _load_catalog() -> dict[str, object]:
+    index_path = CATALOG_DIR / "index.json"
+    if not index_path.exists():
+        return {"counts": {}, "total": 0, "items": []}
+    return json.loads(index_path.read_text(encoding="utf-8"))
+
+
+def _find_catalog_item(item_id: str) -> dict[str, object] | None:
+    data = _load_catalog()
+    for item in data.get("items", []):
+        if str(item.get("id")) == str(item_id):
+            return item
+    return None
 
 
 async def _broadcast(job_id: str, payload: dict[str, object]) -> None:
@@ -113,6 +131,39 @@ async def health() -> HealthResponse:
 @app.get("/api/skeleton")
 async def skeleton_meta() -> dict[str, object]:
     return {"edges": [list(e) for e in BODY_EDGES]}
+
+
+@app.get("/api/catalog")
+async def get_catalog(
+    category: str | None = None,
+    gender: str | None = None,
+    q: str | None = None,
+    limit: int = 200,
+) -> JSONResponse:
+    data = _load_catalog()
+    items = list(data.get("items", []))
+    if category and category != "all":
+        items = [i for i in items if i.get("category") == category]
+    if gender and gender.lower() != "all":
+        g_low = gender.lower()
+        items = [i for i in items if g_low in str(i.get("gender", "")).lower()]
+    if q and q.strip():
+        needle = q.strip().lower()
+        items = [
+            i
+            for i in items
+            if needle in str(i.get("name", "")).lower()
+            or needle in str(i.get("colour", "")).lower()
+            or needle in str(i.get("article_type", "")).lower()
+        ]
+    return JSONResponse(
+        {
+            "total": data.get("total", 0),
+            "counts": data.get("counts", {}),
+            "filtered": len(items),
+            "items": items[: max(1, min(600, limit))],
+        }
+    )
 
 
 @app.get("/api/benchmarks")
@@ -257,8 +308,9 @@ async def _run_tryon_job(
 
 @app.post("/api/tryon", response_model=TryOnJobRecord)
 async def create_tryon_job(
-    garment: UploadFile = File(...),
     poses: list[UploadFile] = File(...),
+    garment: UploadFile | None = File(None),
+    garment_catalog_id: str | None = Form(None),
     category: str = Form("tops"),
     garment_photo_type: str = Form("model"),
     num_timesteps: int = Form(30),
@@ -267,9 +319,14 @@ async def create_tryon_job(
     seed: int | None = Form(None),
 ) -> TryOnJobRecord:
     if category not in {"tops", "bottoms", "one-pieces"}:
-        raise HTTPException(status_code=400, detail="Invalid category.")
+        raise HTTPException(
+            status_code=400,
+            detail="Try-on currently supports tops, bottoms, and one-pieces.",
+        )
     if garment_photo_type not in {"model", "flat-lay"}:
         raise HTTPException(status_code=400, detail="Invalid garment_photo_type.")
+    if garment is None and not garment_catalog_id:
+        raise HTTPException(status_code=400, detail="Select a catalog item or upload a garment.")
     if not poses:
         raise HTTPException(status_code=400, detail="Upload at least one person pose image.")
     if len(poses) > settings.max_poses_per_job:
@@ -284,12 +341,33 @@ async def create_tryon_job(
 
     job_id = uuid.uuid4().hex[:12]
     jdir = state.store.job_dir(job_id)
-
-    g_bytes = await garment.read()
-    if len(g_bytes) > max_bytes:
-        raise HTTPException(status_code=413, detail="Garment image exceeds upload limit.")
     garment_path = jdir / "garment.png"
-    load_rgb_image(g_bytes).save(garment_path, format="PNG")
+
+    if garment_catalog_id:
+        item = _find_catalog_item(garment_catalog_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Selected catalog item not found.")
+        if not item.get("tryon_supported"):
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "This category is for lookbook styling; "
+                    "try-on supports Tops, Bottoms & One-Pieces."
+                ),
+            )
+        rel_url = str(item["image_url"]).lstrip("/")
+        src_path = BASE_DIR / rel_url
+        if not src_path.exists():
+            raise HTTPException(status_code=404, detail="Catalog image file missing.")
+        load_rgb_image(src_path).save(garment_path, format="PNG")
+        category = str(item["category"])
+        garment_photo_type = str(item.get("garment_photo_type", "flat-lay"))
+    else:
+        assert garment is not None
+        g_bytes = await garment.read()
+        if len(g_bytes) > max_bytes:
+            raise HTTPException(status_code=413, detail="Garment image exceeds upload limit.")
+        load_rgb_image(g_bytes).save(garment_path, format="PNG")
 
     saved_poses: list[tuple[int, str, Path]] = []
     for idx, p_file in enumerate(poses):

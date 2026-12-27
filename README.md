@@ -46,9 +46,10 @@ uv pip install --python .venv\Scripts\python.exe fastapi "uvicorn[standard]" pyt
 uv pip install --python .venv\Scripts\python.exe --no-deps -e vendor\fashn-vton-1.5
 ```
 
-### 2. Download Weights (~2.3 GB, Apache-2.0)
+### 2. Download Weights (~2.3 GB, Apache-2.0) & Build 580-Item Wardrobe Catalog
 ```powershell
 .venv\Scripts\python.exe scripts\download_weights.py
+.venv\Scripts\python.exe scripts\build_catalog.py
 ```
 
 ### 3. Run PoseFit Studio

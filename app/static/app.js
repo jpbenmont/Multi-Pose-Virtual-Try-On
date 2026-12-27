@@ -1,8 +1,11 @@
 const el = (id) => document.getElementById(id);
 
-let selectedCategory = "tops";
-let garmentFile = null;
 let poseFiles = [];
+let selectedItem = null; // catalog item object
+let customGarmentFile = null;
+let stylingPicks = [];
+let activeCategory = "tops";
+let catalogCounts = {};
 let activeJob = null;
 let activeResult = null;
 let skeletonEdges = [];
@@ -11,46 +14,127 @@ let draggingSplit = false;
 
 async function init() {
   try {
-    const [hRes, sRes, jRes, bRes] = await Promise.all([
+    const [hRes, sRes, jRes] = await Promise.all([
       fetch("/api/health"),
       fetch("/api/skeleton"),
       fetch("/api/jobs"),
-      fetch("/api/benchmarks"),
     ]);
     const health = await hRes.json();
-    const dot = el("status-dot");
-    dot.classList.toggle("ready", health.weights_ready);
+    el("status-dot").classList.toggle("ready", health.weights_ready);
     const gpu = (health.gpu_name || "CPU").replace("NVIDIA GeForce ", "");
-    el("sys-meta").textContent = `${gpu} · ${health.precision.toUpperCase()} · ${health.weights_ready ? "Weights ready" : "Weights missing"}`;
+    el("sys-meta").textContent = `${gpu} · ${health.precision.toUpperCase()}`;
 
     skeletonEdges = (await sRes.json()).edges || [];
     renderHistory(await jRes.json());
-
-    const bench = await bRes.json();
-    if (bench && bench.results && bench.results.length > 0) {
-      el("bench-panel").classList.remove("hidden");
-      el("bench-gpu").textContent = bench.gpu_name || "GPU";
-      el("bench-body").innerHTML = bench.results
-        .map(
-          (r) => `
-        <tr>
-          <td>${r.num_timesteps} steps</td>
-          <td>${r.precision.toUpperCase()}</td>
-          <td>${r.resolution}</td>
-          <td class="num">${r.elapsed_s}s</td>
-          <td class="num">${r.peak_vram_mb ? `${r.peak_vram_mb} MB` : "CPU"}</td>
-        </tr>`
-        )
-        .join("");
-    }
+    await loadCatalog("tops");
   } catch (err) {
-    el("sys-meta").textContent = "Backend unreachable";
+    el("sys-meta").textContent = "Server unreachable";
     console.error(err);
   }
 }
 
+function switchView(view) {
+  const isWardrobe = view === "wardrobe";
+  el("tab-wardrobe").classList.toggle("active", isWardrobe);
+  el("tab-result").classList.toggle("active", !isWardrobe);
+  el("view-wardrobe").classList.toggle("hidden", !isWardrobe);
+  el("view-result").classList.toggle("hidden", isWardrobe);
+  if (!isWardrobe) drawSkeleton();
+}
+
+function updateSteps() {
+  el("step-1-pill").classList.toggle("done", poseFiles.length > 0);
+  el("step-2-pill").classList.toggle("done", Boolean(selectedItem || customGarmentFile));
+  el("step-3-pill").classList.toggle("active", poseFiles.length > 0 && Boolean(selectedItem || customGarmentFile));
+}
+
+async function loadCatalog(category = activeCategory) {
+  activeCategory = category;
+  document.querySelectorAll(".cat-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.cat === category);
+  });
+  const isTryOn = ["tops", "bottoms", "one-pieces"].includes(category);
+  el("cat-note").classList.toggle("hidden", isTryOn);
+
+  const gender = el("gender-filter").value;
+  const q = el("search-input").value.trim();
+  const params = new URLSearchParams({ category, gender, limit: "200" });
+  if (q) params.set("q", q);
+
+  const res = await fetch(`/api/catalog?${params.toString()}`);
+  const data = await res.json();
+  catalogCounts = data.counts || {};
+  el("catalog-total").textContent = data.total ? `(${data.total})` : "";
+
+  document.querySelectorAll(".cat-btn").forEach((btn) => {
+    const c = btn.dataset.cat;
+    const base = c === "one-pieces" ? "One-Pieces" : c.charAt(0).toUpperCase() + c.slice(1);
+    btn.textContent = catalogCounts[c] ? `${base} (${catalogCounts[c]})` : base;
+  });
+
+  const grid = el("catalog-grid");
+  if (!data.items || data.items.length === 0) {
+    grid.innerHTML = `<p class="muted-xs">No items found. Run <code>scripts/build_catalog.py</code> or adjust filters.</p>`;
+    return;
+  }
+
+  grid.innerHTML = "";
+  for (const item of data.items) {
+    const card = document.createElement("button");
+    card.type = "button";
+    const isSel = selectedItem && selectedItem.id === item.id;
+    card.className = `item-card${isSel ? " selected" : ""}`;
+    card.innerHTML = `
+      <div class="item-img-wrap">
+        <img src="${item.image_url}" alt="${item.name}" loading="lazy" />
+        ${item.tryon_supported ? "" : '<span class="item-badge">LOOKBOOK</span>'}
+      </div>
+      <div class="item-meta">
+        <span class="item-title" title="${item.name}">${item.name}</span>
+        <span class="item-sub">${item.gender}${item.colour ? ` · ${item.colour}` : ""}</span>
+      </div>
+    `;
+    card.onclick = () => selectCatalogItem(item, card);
+    grid.appendChild(card);
+  }
+}
+
+function selectCatalogItem(item, cardEl) {
+  if (!item.tryon_supported) {
+    if (!stylingPicks.some((p) => p.id === item.id)) {
+      stylingPicks.push(item);
+      renderStylingPicks();
+    }
+    return;
+  }
+  selectedItem = item;
+  customGarmentFile = null;
+  document.querySelectorAll(".item-card").forEach((c) => c.classList.remove("selected"));
+  cardEl.classList.add("selected");
+
+  el("selected-img").src = item.image_url;
+  el("selected-img").classList.remove("hidden");
+  el("selected-name").textContent = item.name;
+  el("selected-sub").textContent = `${item.category} · ${item.gender}${item.colour ? ` · ${item.colour}` : ""}`;
+  updateSteps();
+}
+
+function renderStylingPicks() {
+  const panel = el("styling-panel");
+  const strip = el("styling-strip");
+  panel.classList.toggle("hidden", stylingPicks.length === 0);
+  strip.innerHTML = stylingPicks
+    .map((p) => `<div class="styling-chip" title="${p.name}"><img src="${p.image_url}" alt="${p.name}" /></div>`)
+    .join("");
+}
+
 function renderPoseTray() {
   el("pose-count").textContent = `${poseFiles.length} / 6`;
+  const has = poseFiles.length > 0;
+  el("photo-empty").classList.toggle("hidden", has);
+  el("pose-tray").classList.toggle("hidden", !has);
+  el("add-more-btn").classList.toggle("hidden", !has || poseFiles.length >= 6);
+
   const tray = el("pose-tray");
   tray.innerHTML = "";
   poseFiles.forEach((file, idx) => {
@@ -63,6 +147,7 @@ function renderPoseTray() {
     btn.textContent = "×";
     btn.onclick = (e) => {
       e.preventDefault();
+      e.stopPropagation();
       poseFiles.splice(idx, 1);
       renderPoseTray();
     };
@@ -70,17 +155,19 @@ function renderPoseTray() {
     div.appendChild(btn);
     tray.appendChild(div);
   });
+  updateSteps();
 }
 
 function setSplitPercent(pct) {
-  const clamped = Math.max(2, Math.min(98, pct));
-  el("cmp-before-clip").style.clipPath = `inset(0 ${100 - clamped}% 0 0)`;
-  el("split-handle").style.left = `${clamped}%`;
+  const c = Math.max(2, Math.min(98, pct));
+  el("cmp-before-clip").style.clipPath = `inset(0 ${100 - c}% 0 0)`;
+  el("split-handle").style.left = `${c}%`;
 }
 
 function showResult(job, item) {
   activeJob = job;
   activeResult = item;
+  switchView("result");
 
   el("stage-empty").classList.add("hidden");
   el("cmp-after").src = item.output_url;
@@ -92,7 +179,7 @@ function showResult(job, item) {
   el("tag-after").classList.remove("hidden");
   setSplitPercent(50);
 
-  el("active-meta").textContent = `${item.pose_label} · ${item.elapsed_s}s · seed ${item.seed}${item.vram_mb ? ` · ${item.vram_mb} MB` : ""}`;
+  el("active-meta").textContent = `${item.pose_label} · ${item.elapsed_s}s · seed ${item.seed}`;
 
   const warn = el("pose-warning");
   if (item.quality_warning) {
@@ -106,48 +193,35 @@ function showResult(job, item) {
   el("dl-single").classList.remove("hidden");
   el("dl-compare").href = item.compare_url;
   el("dl-compare").classList.remove("hidden");
-  if (job.grid_url) {
-    el("dl-grid").href = job.grid_url;
-    el("dl-grid").classList.remove("hidden");
-  }
-  if (job.zip_url) {
-    el("dl-zip").href = job.zip_url;
-    el("dl-zip").classList.remove("hidden");
-  }
+  if (job.grid_url) { el("dl-grid").href = job.grid_url; el("dl-grid").classList.remove("hidden"); }
+  if (job.zip_url) { el("dl-zip").href = job.zip_url; el("dl-zip").classList.remove("hidden"); }
 
-  renderResultsStrip(job);
-  drawSkeleton();
-}
-
-function renderResultsStrip(job) {
   const strip = el("results-strip");
-  if (!job || !job.results || job.results.length === 0) {
-    strip.classList.add("hidden");
-    return;
-  }
-  strip.classList.remove("hidden");
+  strip.classList.toggle("hidden", !job.results || job.results.length <= 1);
   strip.innerHTML = "";
-  job.results.forEach((item) => {
-    const card = document.createElement("div");
-    card.className = `res-thumb${activeResult && activeResult.pose_index === item.pose_index ? " active" : ""}`;
-    card.innerHTML = `<img src="${item.output_url}" alt="${item.pose_label}" /><span class="mono">${item.pose_label}</span>`;
-    card.onclick = () => showResult(job, item);
-    strip.appendChild(card);
+  (job.results || []).forEach((it) => {
+    const thumb = document.createElement("div");
+    thumb.className = `res-thumb${it.pose_index === item.pose_index ? " active" : ""}`;
+    thumb.innerHTML = `<img src="${it.output_url}" alt="${it.pose_label}" /><span class="mono">${it.pose_label}</span>`;
+    thumb.onclick = () => showResult(job, it);
+    strip.appendChild(thumb);
   });
+
+  drawSkeleton();
 }
 
 function renderHistory(jobs) {
   el("history-count").textContent = `${jobs.length} saved`;
   const list = el("history-list");
   if (!jobs.length) {
-    list.innerHTML = `<span class="muted-xs">Completed multi-pose batches appear here automatically.</span>`;
+    list.innerHTML = `<span class="muted-xs">Your generated try-ons save here automatically.</span>`;
     return;
   }
   list.innerHTML = "";
   jobs.forEach((job) => {
     const btn = document.createElement("button");
     btn.className = "hist-item mono";
-    btn.textContent = `${job.category} · ${job.completed_poses}/${job.total_poses} poses · ${job.status}`;
+    btn.textContent = `${job.category} · ${job.completed_poses}/${job.total_poses} · ${job.status}`;
     btn.onclick = () => {
       if (job.results && job.results.length > 0) showResult(job, job.results[0]);
     };
@@ -157,7 +231,7 @@ function renderHistory(jobs) {
 
 function drawSkeleton() {
   const canvas = el("skeleton-canvas");
-  const show = el("toggle-skeleton").checked && activeResult && activeResult.keypoints?.length > 0;
+  const show = el("toggle-skeleton").checked && activeResult?.keypoints?.length > 0;
   canvas.classList.toggle("hidden", !show);
   if (!show) return;
 
@@ -195,26 +269,32 @@ function drawSkeleton() {
 }
 
 async function runTryOn() {
-  if (!garmentFile) return alert("Please select a garment photo first.");
-  if (poseFiles.length === 0) return alert("Please add at least one person pose photo.");
+  if (poseFiles.length === 0) return alert("Step 1: Upload at least one photo of yourself first.");
+  if (!selectedItem && !customGarmentFile) {
+    return alert("Step 2: Click a Top, Bottom, or One-Piece from the Wardrobe Catalog.");
+  }
 
   const btn = el("btn-run");
   btn.disabled = true;
-  btn.textContent = "Running…";
+  btn.textContent = "Generating…";
   el("progress-strip").classList.remove("hidden");
-  el("progress-fill").style.width = "8%";
-  el("progress-text").textContent = "Uploading garment & poses…";
+  el("progress-fill").style.width = "10%";
+  el("progress-text").textContent = "Starting try-on…";
 
   const form = new FormData();
-  form.append("garment", garmentFile);
   poseFiles.forEach((f) => form.append("poses", f));
-  form.append("category", selectedCategory);
-  form.append("garment_photo_type", el("garment-type").value);
+  if (customGarmentFile) {
+    form.append("garment", customGarmentFile);
+    form.append("category", ["tops", "bottoms", "one-pieces"].includes(activeCategory) ? activeCategory : "tops");
+    form.append("garment_photo_type", "flat-lay");
+  } else {
+    form.append("garment_catalog_id", selectedItem.id);
+    form.append("category", selectedItem.category);
+    form.append("garment_photo_type", selectedItem.garment_photo_type || "flat-lay");
+  }
   form.append("num_timesteps", el("steps-select").value);
   form.append("guidance_scale", el("guidance-slider").value);
   form.append("segmentation_free", el("maskless-toggle").checked ? "true" : "false");
-  const seed = el("seed-input").value.trim();
-  if (seed !== "") form.append("seed", seed);
 
   try {
     const res = await fetch("/api/tryon", { method: "POST", body: form });
@@ -228,74 +308,86 @@ async function runTryOn() {
     jobWs.onmessage = async (event) => {
       const msg = JSON.parse(event.data);
       if (msg.event === "progress") {
-        const pct = Math.max(10, Math.round((msg.completed / Math.max(1, msg.total)) * 100));
-        el("progress-fill").style.width = `${pct}%`;
+        el("progress-fill").style.width = `${Math.max(12, Math.round((msg.completed / Math.max(1, msg.total)) * 100))}%`;
         el("progress-text").textContent = msg.message;
       } else if (msg.event === "pose_done") {
         activeJob.results.push(msg.item);
         el("progress-fill").style.width = `${Math.round((msg.completed / msg.total) * 100)}%`;
-        el("progress-text").textContent = `Completed ${msg.completed}/${msg.total} poses`;
+        el("progress-text").textContent = `Done ${msg.completed}/${msg.total}`;
         showResult(activeJob, msg.item);
       } else if (msg.event === "completed") {
         el("progress-fill").style.width = "100%";
-        el("progress-text").textContent = `Done · ${msg.job.completed_poses} poses · avg ${msg.job.avg_elapsed_s}s/pose`;
+        el("progress-text").textContent = `Ready · avg ${msg.job.avg_elapsed_s}s/pose`;
         if (msg.job.results.length > 0) showResult(msg.job, msg.job.results[0]);
         btn.disabled = false;
-        btn.textContent = "Generate Try-On";
+        btn.textContent = "Try On Selected Item";
         renderHistory(await (await fetch("/api/jobs")).json());
       } else if (msg.event === "failed") {
         el("progress-text").textContent = `Error: ${msg.error}`;
         btn.disabled = false;
-        btn.textContent = "Generate Try-On";
+        btn.textContent = "Try On Selected Item";
       }
     };
   } catch (err) {
     el("progress-text").textContent = `Error: ${err.message}`;
     btn.disabled = false;
-    btn.textContent = "Generate Try-On";
+    btn.textContent = "Try On Selected Item";
   }
 }
 
-// Wire events
-el("garment-input").addEventListener("change", (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  garmentFile = file;
-  el("garment-preview").src = URL.createObjectURL(file);
-  el("garment-preview").classList.remove("hidden");
-  el("garment-empty").classList.add("hidden");
+// Events
+el("tab-wardrobe").addEventListener("click", () => switchView("wardrobe"));
+el("tab-result").addEventListener("click", () => switchView("result"));
+document.querySelectorAll(".cat-btn").forEach((b) => {
+  b.addEventListener("click", () => loadCatalog(b.dataset.cat));
+});
+el("gender-filter").addEventListener("change", () => loadCatalog(activeCategory));
+let searchDebounce = null;
+el("search-input").addEventListener("input", () => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => loadCatalog(activeCategory), 200);
 });
 
 el("poses-input").addEventListener("change", (e) => {
-  const files = Array.from(e.target.files || []);
-  poseFiles = [...poseFiles, ...files].slice(0, 6);
+  poseFiles = [...poseFiles, ...Array.from(e.target.files || [])].slice(0, 6);
   renderPoseTray();
   e.target.value = "";
 });
 
-document.querySelectorAll(".seg").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".seg").forEach((b) => b.classList.remove("active"));
-    btn.classList.add("active");
-    selectedCategory = btn.dataset.cat;
-  });
+el("custom-garment-input").addEventListener("change", (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  customGarmentFile = file;
+  selectedItem = null;
+  document.querySelectorAll(".item-card").forEach((c) => c.classList.remove("selected"));
+  el("selected-img").src = URL.createObjectURL(file);
+  el("selected-img").classList.remove("hidden");
+  el("selected-name").textContent = file.name;
+  el("selected-sub").textContent = "Custom uploaded garment";
+  updateSteps();
 });
 
 el("guidance-slider").addEventListener("input", (e) => {
   el("guidance-val").textContent = Number(e.target.value).toFixed(1);
 });
-el("steps-select").addEventListener("change", (e) => {
-  const v = Number(e.target.value);
-  el("steps-note").textContent = v <= 20 ? "Fast" : v >= 50 ? "Studio" : "Balanced";
-});
 el("toggle-skeleton").addEventListener("change", drawSkeleton);
 el("btn-run").addEventListener("click", runTryOn);
-el("btn-new").addEventListener("click", () => {
-  garmentFile = null;
+el("btn-clear-styling").addEventListener("click", () => {
+  stylingPicks = [];
+  renderStylingPicks();
+});
+el("btn-reset").addEventListener("click", () => {
   poseFiles = [];
-  el("garment-preview").classList.add("hidden");
-  el("garment-empty").classList.remove("hidden");
+  selectedItem = null;
+  customGarmentFile = null;
+  stylingPicks = [];
   renderPoseTray();
+  renderStylingPicks();
+  el("selected-img").classList.add("hidden");
+  el("selected-name").textContent = "None selected";
+  el("selected-sub").textContent = "Click any item from the wardrobe →";
+  document.querySelectorAll(".item-card").forEach((c) => c.classList.remove("selected"));
+  switchView("wardrobe");
 });
 
 const stage = el("compare-stage");

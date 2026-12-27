@@ -12,6 +12,8 @@ weights/
 outputs/
 uploads/
 vendor/
+catalog/
+*.parquet
 *.safetensors
 *.onnx
 *.pt

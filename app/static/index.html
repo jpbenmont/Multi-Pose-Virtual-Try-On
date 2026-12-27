@@ -3,117 +3,154 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PoseFit Studio — Multi-Pose Virtual Try-On</title>
+  <title>PoseFit Studio — Virtual Try-On</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="app">
+    <!-- Simple clean header -->
     <header class="topbar">
       <div class="brand">
         <span class="status-dot" id="status-dot"></span>
         <span class="wordmark">PoseFit Studio</span>
         <span class="divider"></span>
-        <span class="meta mono" id="sys-meta">Initializing…</span>
+        <span class="meta mono" id="sys-meta">Ready</span>
       </div>
+      <nav class="step-pills" aria-label="Workflow">
+        <span class="step-pill done" id="step-1-pill">1. Upload Photo</span>
+        <span class="step-arrow">→</span>
+        <span class="step-pill" id="step-2-pill">2. Pick Outfit</span>
+        <span class="step-arrow">→</span>
+        <span class="step-pill" id="step-3-pill">3. Try It On</span>
+      </nav>
       <div class="top-links">
-        <a class="link-btn" href="/docs" target="_blank">OpenAPI</a>
-        <button class="btn btn-quiet" id="btn-new">Clear</button>
-        <button class="btn btn-primary" id="btn-run">Generate Try-On</button>
+        <a class="link-btn" href="/docs" target="_blank">API</a>
+        <button class="btn btn-quiet" id="btn-reset">Reset</button>
       </div>
     </header>
 
-    <main class="layout">
-      <!-- Left: Inputs & Controls -->
-      <aside class="controls-col">
+    <!-- Main 2-column effortless studio -->
+    <main class="studio">
+      <!-- Left: Your Photo + Selected Item + BIG Try-On Button -->
+      <aside class="left-rail">
         <section class="panel">
           <div class="panel-head">
-            <span class="section-label">1. Garment</span>
-            <select id="garment-type" class="mini-select" aria-label="Garment photo type">
-              <option value="model">Worn (model)</option>
-              <option value="flat-lay">Flat-lay</option>
-            </select>
-          </div>
-          <label class="upload-tile garment-tile" for="garment-input" id="garment-drop">
-            <input type="file" id="garment-input" accept="image/png,image/jpeg,image/webp" />
-            <img id="garment-preview" class="hidden" alt="Selected garment" />
-            <div class="tile-empty" id="garment-empty">
-              <span class="empty-title">Drop garment photo</span>
-              <span class="empty-sub">PNG, JPG, WebP</span>
-            </div>
-          </label>
-          <div class="seg-row" role="group" aria-label="Category">
-            <button class="seg active" data-cat="tops">Tops</button>
-            <button class="seg" data-cat="bottoms">Bottoms</button>
-            <button class="seg" data-cat="one-pieces">One-Piece</button>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="panel-head">
-            <span class="section-label">2. Person Poses</span>
+            <span class="section-label">Your Photo(s)</span>
             <span class="mono muted-xs" id="pose-count">0 / 6</span>
           </div>
-          <label class="upload-btn-box" for="poses-input">
+          <label class="photo-drop" for="poses-input">
             <input type="file" id="poses-input" accept="image/png,image/jpeg,image/webp" multiple />
-            <span>+ Add pose photos (front, 3/4, side)</span>
+            <div class="photo-empty" id="photo-empty">
+              <div class="plus-icon">+</div>
+              <span class="empty-title">Upload your photo</span>
+              <span class="empty-sub">Add 1 photo or up to 6 poses (front, 3/4, side)</span>
+            </div>
+            <div class="pose-tray hidden" id="pose-tray"></div>
           </label>
-          <div class="pose-tray" id="pose-tray"></div>
+          <label class="add-more hidden" id="add-more-btn" for="poses-input">+ Add another pose</label>
         </section>
 
         <section class="panel">
           <div class="panel-head">
-            <span class="section-label">3. Diffusion Settings</span>
+            <span class="section-label">Selected Item</span>
+            <label class="link-btn" for="custom-garment-input">Upload custom</label>
+            <input type="file" id="custom-garment-input" accept="image/png,image/jpeg,image/webp" class="hidden" />
           </div>
-          <div class="field">
-            <div class="field-row">
-              <label for="steps-select">Timesteps</label>
-              <span class="mono muted-xs" id="steps-note">Balanced</span>
+          <div class="selected-card" id="selected-card">
+            <img id="selected-img" class="hidden" alt="Selected outfit" />
+            <div class="selected-info">
+              <strong id="selected-name">None selected</strong>
+              <span class="muted-xs" id="selected-sub">Click any item from the wardrobe →</span>
             </div>
-            <select id="steps-select">
-              <option value="20">20 · Fast</option>
-              <option value="30" selected>30 · Balanced</option>
-              <option value="50">50 · Studio</option>
-            </select>
           </div>
-          <div class="field">
-            <div class="field-row">
-              <label for="guidance-slider">Guidance scale</label>
-              <span class="mono muted-xs" id="guidance-val">1.5</span>
+
+          <button class="btn btn-primary btn-big" id="btn-run">Try On Selected Item</button>
+
+          <details class="advanced">
+            <summary>Advanced settings</summary>
+            <div class="adv-body">
+              <div class="field">
+                <label for="steps-select">Quality (timesteps)</label>
+                <select id="steps-select">
+                  <option value="20" selected>Fast · 20 steps (~36s)</option>
+                  <option value="30">Balanced · 30 steps (~52s)</option>
+                  <option value="50">Studio · 50 steps (~86s)</option>
+                </select>
+              </div>
+              <div class="field">
+                <div class="field-row">
+                  <label for="guidance-slider">Guidance</label>
+                  <span class="mono muted-xs" id="guidance-val">1.5</span>
+                </div>
+                <input type="range" id="guidance-slider" min="1.0" max="3.0" step="0.1" value="1.5" />
+              </div>
+              <label class="check">
+                <input type="checkbox" id="maskless-toggle" checked />
+                <span>Maskless mode (keeps hair, hands &amp; fit)</span>
+              </label>
             </div>
-            <input type="range" id="guidance-slider" min="1.0" max="3.0" step="0.1" value="1.5" />
+          </details>
+        </section>
+
+        <!-- Paired Footwear / Accessories Moodboard -->
+        <section class="panel hidden" id="styling-panel">
+          <div class="panel-head">
+            <span class="section-label">Styling Picks</span>
+            <button class="link-btn" id="btn-clear-styling">Clear</button>
           </div>
-          <div class="field">
-            <label for="seed-input">Seed (optional)</label>
-            <input type="number" id="seed-input" placeholder="Random" min="0" />
-          </div>
-          <label class="check">
-            <input type="checkbox" id="maskless-toggle" checked />
-            <span>Segmentation-free (maskless mode)</span>
-          </label>
+          <div class="styling-strip" id="styling-strip"></div>
+          <p class="muted-xs style-note">Reference pairing only — AI try-on renders Tops, Bottoms &amp; One-Pieces.</p>
         </section>
       </aside>
 
-      <!-- Right: Studio Stage & Results -->
-      <section class="stage-col">
-        <div class="progress-strip hidden" id="progress-strip">
-          <span class="mono" id="progress-text">Preparing job…</span>
-          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <!-- Right: Wardrobe Catalog + Try-On Result Tabs -->
+      <section class="right-stage">
+        <div class="view-bar">
+          <div class="view-tabs" role="tablist">
+            <button class="vtab active" data-view="wardrobe" id="tab-wardrobe">Wardrobe Catalog <span class="mono" id="catalog-total"></span></button>
+            <button class="vtab" data-view="result" id="tab-result">Try-On Result</button>
+          </div>
+          <div class="progress-inline hidden" id="progress-strip">
+            <span class="mono" id="progress-text">Running…</span>
+            <div class="pbar"><div class="pbar-fill" id="progress-fill"></div></div>
+          </div>
         </div>
 
-        <section class="panel stage-panel">
-          <div class="panel-head">
-            <div class="stage-meta">
-              <span class="section-label">Preview</span>
-              <span class="mono muted-xs" id="active-meta">Upload a garment and 1–6 poses to start.</span>
+        <!-- VIEW 1: Pre-loaded 580+ Wardrobe Browser -->
+        <section class="panel wardrobe-panel" id="view-wardrobe">
+          <div class="catalog-toolbar">
+            <div class="cat-tabs" id="cat-tabs">
+              <button class="cat-btn active" data-cat="tops">Tops</button>
+              <button class="cat-btn" data-cat="bottoms">Bottoms</button>
+              <button class="cat-btn" data-cat="one-pieces">One-Pieces</button>
+              <button class="cat-btn" data-cat="footwear">Footwear</button>
+              <button class="cat-btn" data-cat="accessories">Accessories</button>
             </div>
-            <div class="stage-tools">
-              <label class="check compact-check">
-                <input type="checkbox" id="toggle-skeleton" />
-                <span>DWPose</span>
-              </label>
+            <div class="filter-right">
+              <select id="gender-filter" class="mini-select" aria-label="Filter by gender">
+                <option value="all">All</option>
+                <option value="men">Men</option>
+                <option value="women">Women</option>
+                <option value="unisex">Unisex</option>
+              </select>
+              <input type="search" id="search-input" class="search-box" placeholder="Search colour, shirt, jeans…" />
+            </div>
+          </div>
+          <p class="cat-note hidden" id="cat-note">
+            Lookbook pairing mode — click items to pin them to your outfit board. Switch to <strong>Tops</strong>, <strong>Bottoms</strong>, or <strong>One-Pieces</strong> to run AI try-on.
+          </p>
+          <div class="catalog-grid" id="catalog-grid"></div>
+        </section>
+
+        <!-- VIEW 2: Interactive Before / After Result -->
+        <section class="panel result-panel hidden" id="view-result">
+          <div class="panel-head">
+            <span class="mono muted-xs" id="active-meta">No result yet — upload a photo, pick an item, and click Try On.</span>
+            <div class="result-tools">
+              <label class="check"><input type="checkbox" id="toggle-skeleton" /><span>DWPose</span></label>
               <a class="link-btn hidden" id="dl-single" download>Result PNG</a>
               <a class="link-btn hidden" id="dl-compare" download>Compare PNG</a>
               <a class="link-btn hidden" id="dl-grid" download>Lookbook Grid</a>
@@ -123,64 +160,39 @@
 
           <div class="compare-stage" id="compare-stage">
             <div class="stage-empty" id="stage-empty">
-              <div class="frame-mark"></div>
-              <p class="empty-title">Multi-Pose Lookbook Stage</p>
-              <p class="empty-sub">Drag the divider to compare original pose vs. pixel-space MMDiT try-on result.</p>
+              <p class="empty-title">Your try-on result appears here</p>
+              <p class="empty-sub">Drag the center slider to compare before and after.</p>
             </div>
             <img id="cmp-after" class="cmp-img hidden" alt="Try-on result" />
             <div class="cmp-before-clip hidden" id="cmp-before-clip">
               <img id="cmp-before" class="cmp-img" alt="Original pose" />
             </div>
             <canvas id="skeleton-canvas" class="hidden"></canvas>
-            <div class="split-handle hidden" id="split-handle">
-              <span class="split-knob">↔</span>
-            </div>
-            <span class="corner-tag tag-left hidden" id="tag-before">ORIGINAL</span>
-            <span class="corner-tag tag-right hidden" id="tag-after">TRY-ON</span>
+            <div class="split-handle hidden" id="split-handle"><span class="split-knob">↔</span></div>
+            <span class="corner-tag tag-left hidden" id="tag-before">BEFORE</span>
+            <span class="corner-tag tag-right hidden" id="tag-after">AFTER</span>
           </div>
 
           <div class="warning-strip hidden" id="pose-warning"></div>
-
-          <!-- Pose switcher strip -->
           <div class="results-strip hidden" id="results-strip"></div>
         </section>
 
-        <!-- Recent Runs -->
-        <section class="panel">
+        <!-- Recent History -->
+        <section class="panel history-panel">
           <div class="panel-head">
-            <span class="section-label">Recent Lookbooks</span>
+            <span class="section-label">Recent Try-Ons</span>
             <span class="mono muted-xs" id="history-count">0 saved</span>
           </div>
           <div class="history-list" id="history-list">
-            <span class="muted-xs">Completed multi-pose batches appear here automatically.</span>
+            <span class="muted-xs">Your generated try-ons save here automatically.</span>
           </div>
-        </section>
-
-        <!-- Local Hardware Benchmarks -->
-        <section class="panel hidden" id="bench-panel">
-          <div class="panel-head">
-            <span class="section-label">Hardware Benchmarks</span>
-            <span class="mono muted-xs" id="bench-gpu">—</span>
-          </div>
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Timesteps</th>
-                <th>Precision</th>
-                <th>Resolution</th>
-                <th class="num">Time / Pose</th>
-                <th class="num">Peak VRAM</th>
-              </tr>
-            </thead>
-            <tbody id="bench-body"></tbody>
-          </table>
         </section>
       </section>
     </main>
 
     <footer class="footer">
       <span>PoseFit Studio · MIT Code</span>
-      <span>FASHN VTON v1.5 (Apache-2.0) · DWPose &amp; YOLOX (Apache-2.0)</span>
+      <span>FASHN VTON v1.5 (Apache-2.0) · DWPose (Apache-2.0) · Real catalog photos via ceyda/fashion-products-small</span>
     </footer>
   </div>
 
