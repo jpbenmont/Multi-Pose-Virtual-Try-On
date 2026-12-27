@@ -30,7 +30,10 @@ A crisp walkthrough of the engineering decisions behind **Multi-Pose Virtual Try
 
 ---
 
-## 3. Likely Future Upgrades
+### How do you preserve the user's exact photo size & aspect ratio?
+We use a lossless **pad → infer → unpad → restore** pipeline (`app/pose.py`). Every uploaded image is letterbox-padded onto FASHN VTON's native `576×864` canvas (zero cropping or stretching), then unpadded and Lanczos-resized strictly back to the user's exact `(orig_w, orig_h)` after generation. DWPose keypoints remap into the exact original pixel space as well.
+
+### Likely Future Upgrades
 - Integrate **`franciszzj/Leffa`** (MIT) behind a cloud worker for single-photo → novel-pose generation.
 - Add **video virtual try-on** (spatiotemporal DiT models like `MagicTryOn`) and **garment-category auto-detection**.
 - Export DWPose/YOLOX to TensorRT or CUDA ONNX Runtime for lower preprocessing latency.
