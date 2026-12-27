@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "PoseFit Studio — Live Virtual Try-On",
+  "version": "1.0.0",
+  "description": "Right-click any clothing image on any shopping website to send it straight to your local PoseFit Studio fitting room.",
+  "permissions": ["contextMenus", "tabs"],
+  "host_permissions": ["http://127.0.0.1:8001/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Open PoseFit Studio",
+    "default_popup": "popup.html"
+  }
+}

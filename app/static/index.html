@@ -118,6 +118,7 @@
         <div class="view-bar">
           <div class="view-tabs" role="tablist">
             <button class="vtab active" data-view="wardrobe" id="tab-wardrobe">Wardrobe Catalog <span class="mono" id="catalog-total"></span></button>
+            <button class="vtab" data-view="live" id="tab-live">Live Fitting Room</button>
             <button class="vtab" data-view="result" id="tab-result">Try-On Result</button>
           </div>
           <div class="progress-inline hidden" id="progress-strip">
@@ -162,7 +163,57 @@
           <div class="catalog-grid" id="catalog-grid"></div>
         </section>
 
-        <!-- VIEW 2: Interactive Before / After Result -->
+        <!-- VIEW 2: Live Fitting Room (30 FPS Mirror + Auto-Refreshing Pixel-Locked Try-On) -->
+        <section class="panel live-panel hidden" id="view-live">
+          <div class="panel-head">
+            <div class="live-head-left">
+              <span class="section-label">Live Fitting Room</span>
+              <span class="mono muted-xs" id="live-status">Idle · Select any garment &amp; start mirror</span>
+            </div>
+            <div class="live-controls">
+              <label class="check"><input type="checkbox" id="live-auto" checked /><span>Auto-refresh</span></label>
+              <select id="live-steps" class="mini-select" aria-label="Live render speed">
+                <option value="12" selected>Fast · 12 steps (~22s)</option>
+                <option value="20">Sharp · 20 steps (~36s)</option>
+                <option value="30">Studio · 30 steps (~52s)</option>
+              </select>
+              <button type="button" class="btn btn-primary" id="btn-live-start">Start Live</button>
+              <button type="button" class="btn hidden" id="btn-live-stop">Stop Live</button>
+            </div>
+          </div>
+
+          <div class="mirror-grid">
+            <div class="mirror-pane">
+              <span class="corner-tag tag-left">LIVE CAMERA · 30 FPS</span>
+              <video id="live-video" autoplay playsinline muted></video>
+              <div class="mirror-empty" id="live-cam-empty">
+                <p class="empty-title">Camera mirror off</p>
+                <p class="empty-sub">Click Start Live to activate your fitting room mirror.</p>
+              </div>
+            </div>
+            <div class="mirror-pane">
+              <span class="corner-tag tag-left" id="live-out-tag">LIVE TRY-ON · FASHN VTON</span>
+              <img id="live-output" class="hidden" alt="Live virtual try-on output" />
+              <div class="mirror-empty" id="live-out-empty">
+                <p class="empty-title">Waiting for first render</p>
+                <p class="empty-sub">Each frame uses pixel-locked background preservation on your RTX 4060.</p>
+              </div>
+              <div class="gen-overlay hidden" id="live-gen-overlay">
+                <div class="gen-scan"></div>
+                <div class="gen-center">
+                  <div class="gen-spinner"></div>
+                  <p class="gen-label" id="live-gen-label">Updating outfit…</p>
+                  <span class="mono gen-timer" id="live-gen-timer">0.0s</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="muted-xs live-footnote">
+            Note: Runs 100% locally on your RTX 4060 (8 GB) — live camera runs at 30 FPS while pixel-locked MMDiT renders continuously refresh in the background (~22–36s/frame). Install <code>chrome-extension/</code> to right-click &amp; try on garments from any shopping website.
+          </p>
+        </section>
+
+        <!-- VIEW 3: Interactive Before / After Result -->
         <section class="panel result-panel hidden" id="view-result">
           <div class="panel-head">
             <span class="mono muted-xs" id="active-meta">No result yet — upload a photo, pick an item, and click Try On.</span>

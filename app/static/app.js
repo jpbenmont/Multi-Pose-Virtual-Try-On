@@ -14,6 +14,12 @@ let draggingSplit = false;
 let camStream = null;
 let genTimerHandle = null;
 let genStartMs = 0;
+let liveStream = null;
+let liveRunning = false;
+let liveBusy = false;
+let liveTimerHandle = null;
+let liveStartMs = 0;
+let externalGarmentUrl = null;
 
 function startGenOverlay(label = "Generating try-on…") {
   el("gen-label").textContent = label;
@@ -50,6 +56,23 @@ async function init() {
     skeletonEdges = (await sRes.json()).edges || [];
     renderHistory(await jRes.json());
     await loadCatalog("tops");
+
+    // Support Chrome extension handoff: /?garment_url=...&mode=live
+    const params = new URLSearchParams(window.location.search);
+    const gUrl = params.get("garment_url");
+    if (gUrl) {
+      externalGarmentUrl = gUrl;
+      selectedItem = null;
+      customGarmentFile = null;
+      el("selected-img").src = gUrl;
+      el("selected-img").classList.remove("hidden");
+      el("selected-name").textContent = "Web garment (Chrome Ext)";
+      el("selected-sub").textContent = "Ready from shopping site";
+      updateSteps();
+    }
+    if (params.get("mode") === "live") {
+      switchView("live");
+    }
   } catch (err) {
     el("sys-meta").textContent = "Server unreachable";
     console.error(err);
@@ -58,11 +81,15 @@ async function init() {
 
 function switchView(view) {
   const isWardrobe = view === "wardrobe";
+  const isLive = view === "live";
+  const isResult = view === "result";
   el("tab-wardrobe").classList.toggle("active", isWardrobe);
-  el("tab-result").classList.toggle("active", !isWardrobe);
+  el("tab-live").classList.toggle("active", isLive);
+  el("tab-result").classList.toggle("active", isResult);
   el("view-wardrobe").classList.toggle("hidden", !isWardrobe);
-  el("view-result").classList.toggle("hidden", isWardrobe);
-  if (!isWardrobe) drawSkeleton();
+  el("view-live").classList.toggle("hidden", !isLive);
+  el("view-result").classList.toggle("hidden", !isResult);
+  if (isResult) drawSkeleton();
 }
 
 function updateSteps() {
@@ -342,6 +369,10 @@ async function runTryOn() {
     form.append("garment", customGarmentFile);
     form.append("category", ["tops", "bottoms", "one-pieces"].includes(activeCategory) ? activeCategory : "tops");
     form.append("garment_photo_type", "auto");
+  } else if (externalGarmentUrl) {
+    form.append("garment_url", externalGarmentUrl);
+    form.append("category", ["tops", "bottoms", "one-pieces"].includes(activeCategory) ? activeCategory : "tops");
+    form.append("garment_photo_type", "auto");
   } else {
     form.append("garment_catalog_id", selectedItem.id);
     form.append("category", selectedItem.category);
@@ -402,7 +433,139 @@ async function runTryOn() {
 
 // Events
 el("tab-wardrobe").addEventListener("click", () => switchView("wardrobe"));
+el("tab-live").addEventListener("click", () => switchView("live"));
 el("tab-result").addEventListener("click", () => switchView("result"));
+
+function stopLiveTimer() {
+  if (liveTimerHandle) {
+    clearInterval(liveTimerHandle);
+    liveTimerHandle = null;
+  }
+  el("live-gen-overlay").classList.add("hidden");
+}
+
+function startLiveTimer(label) {
+  el("live-gen-label").textContent = label;
+  el("live-gen-timer").textContent = "0.0s";
+  el("live-gen-overlay").classList.remove("hidden");
+  liveStartMs = performance.now();
+  if (liveTimerHandle) clearInterval(liveTimerHandle);
+  liveTimerHandle = setInterval(() => {
+    el("live-gen-timer").textContent = `${((performance.now() - liveStartMs) / 1000).toFixed(1)}s`;
+  }, 100);
+}
+
+async function captureAndRunLiveFrame() {
+  if (!liveRunning || liveBusy) return;
+  const v = el("live-video");
+  if (!v.videoWidth || !v.videoHeight) return;
+  if (!selectedItem && !customGarmentFile && !externalGarmentUrl) {
+    el("live-status").textContent = "Pick a garment from Wardrobe Catalog first";
+    setTimeout(captureAndRunLiveFrame, 2000);
+    return;
+  }
+
+  liveBusy = true;
+  startLiveTimer("Rendering live frame…");
+  el("live-status").textContent = "Rendering pixel-locked try-on…";
+
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth;
+  c.height = v.videoHeight;
+  const ctx = c.getContext("2d");
+  ctx.translate(c.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(v, 0, 0, c.width, c.height);
+
+  const blob = await new Promise((resolve) => c.toBlob(resolve, "image/jpeg", 0.92));
+  const form = new FormData();
+  form.append("poses", new File([blob], "live_frame.jpg", { type: "image/jpeg" }));
+  if (customGarmentFile) {
+    form.append("garment", customGarmentFile);
+    form.append("category", ["tops", "bottoms", "one-pieces"].includes(activeCategory) ? activeCategory : "tops");
+  } else if (externalGarmentUrl) {
+    form.append("garment_url", externalGarmentUrl);
+    form.append("category", ["tops", "bottoms", "one-pieces"].includes(activeCategory) ? activeCategory : "tops");
+  } else {
+    form.append("garment_catalog_id", selectedItem.id);
+    form.append("category", selectedItem.category);
+  }
+  form.append("garment_photo_type", "auto");
+  form.append("num_timesteps", el("live-steps").value);
+  form.append("guidance_scale", "1.5");
+  form.append("segmentation_free", "false");
+  form.append("hd_upscale", "true");
+
+  try {
+    const res = await fetch("/api/tryon", { method: "POST", body: form });
+    const job = await res.json();
+    if (!res.ok) throw new Error(job.detail || "Job failed");
+
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const ws = new WebSocket(`${proto}://${location.host}/ws/jobs/${job.job_id}`);
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.event === "pose_done") {
+        stopLiveTimer();
+        el("live-out-empty").classList.add("hidden");
+        el("live-output").src = `${msg.item.output_url}?t=${Date.now()}`;
+        el("live-output").classList.remove("hidden");
+        el("live-out-tag").textContent = `LIVE TRY-ON · ${msg.item.elapsed_s}s · ${msg.item.width}×${msg.item.height}`;
+        el("live-status").textContent = `Updated (${msg.item.elapsed_s}s)`;
+      } else if (msg.event === "completed") {
+        ws.close();
+        liveBusy = false;
+        if (liveRunning && el("live-auto").checked) {
+          setTimeout(captureAndRunLiveFrame, 800);
+        }
+      } else if (msg.event === "failed") {
+        ws.close();
+        stopLiveTimer();
+        liveBusy = false;
+        el("live-status").textContent = `Error: ${msg.error}`;
+      }
+    };
+  } catch (err) {
+    stopLiveTimer();
+    liveBusy = false;
+    el("live-status").textContent = `Error: ${err.message}`;
+  }
+}
+
+async function startLiveFittingRoom() {
+  try {
+    liveStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+      audio: false,
+    });
+    el("live-video").srcObject = liveStream;
+    el("live-cam-empty").classList.add("hidden");
+    liveRunning = true;
+    el("btn-live-start").classList.add("hidden");
+    el("btn-live-stop").classList.remove("hidden");
+    el("live-status").textContent = "Live camera active";
+    setTimeout(captureAndRunLiveFrame, 600);
+  } catch (err) {
+    alert(`Could not open webcam: ${err.message}`);
+  }
+}
+
+function stopLiveFittingRoom() {
+  liveRunning = false;
+  stopLiveTimer();
+  if (liveStream) {
+    liveStream.getTracks().forEach((t) => t.stop());
+    liveStream = null;
+  }
+  el("live-video").srcObject = null;
+  el("live-cam-empty").classList.remove("hidden");
+  el("btn-live-start").classList.remove("hidden");
+  el("btn-live-stop").classList.add("hidden");
+  el("live-status").textContent = "Stopped";
+}
+
+el("btn-live-start").addEventListener("click", startLiveFittingRoom);
+el("btn-live-stop").addEventListener("click", stopLiveFittingRoom);
 document.querySelectorAll(".cat-btn").forEach((b) => {
   b.addEventListener("click", () => {
     el("colour-filter").innerHTML = `<option value="all">All colours</option>`;

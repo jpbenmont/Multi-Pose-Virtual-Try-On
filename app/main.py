@@ -367,6 +367,7 @@ async def create_tryon_job(
     poses: list[UploadFile] = File(...),
     garment: UploadFile | None = File(None),
     garment_catalog_id: str | None = Form(None),
+    garment_url: str | None = Form(None),
     category: str = Form("tops"),
     garment_photo_type: str = Form("auto"),
     num_timesteps: int = Form(30),
@@ -382,7 +383,7 @@ async def create_tryon_job(
         )
     if garment_photo_type not in {"auto", "model", "flat-lay"}:
         raise HTTPException(status_code=400, detail="Invalid garment_photo_type.")
-    if garment is None and not garment_catalog_id:
+    if garment is None and not garment_catalog_id and not garment_url:
         raise HTTPException(status_code=400, detail="Select a catalog item or upload a garment.")
     if not poses:
         raise HTTPException(status_code=400, detail="Upload at least one person pose image.")
@@ -400,7 +401,28 @@ async def create_tryon_job(
     jdir = state.store.job_dir(job_id)
     garment_path = jdir / "garment.png"
 
-    if garment_catalog_id:
+    if garment_url:
+        import urllib.request
+
+        if not garment_url.startswith(("http://", "https://")):
+            raise HTTPException(status_code=400, detail="Invalid garment URL.")
+        try:
+            req = urllib.request.Request(
+                garment_url, headers={"User-Agent": "PoseFitStudio/1.0"}
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                g_bytes = resp.read(max_bytes + 1)
+            if len(g_bytes) > max_bytes:
+                raise HTTPException(status_code=413, detail="Garment image exceeds upload limit.")
+            load_rgb_image(g_bytes).save(garment_path, format="PNG")
+            garment_photo_type = "auto"
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(
+                status_code=400, detail=f"Could not fetch garment URL: {exc}"
+            ) from exc
+    elif garment_catalog_id:
         item = _find_catalog_item(garment_catalog_id)
         if item is None:
             raise HTTPException(status_code=404, detail="Selected catalog item not found.")

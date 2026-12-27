@@ -13,6 +13,19 @@ Upload a photo (or capture one live using the webcam silhouette guide), pick fro
 
 ---
 
+*Originally conceived as a 2024–2025 college virtual try-on project and rebuilt cleanly with the newer **FASHN VTON v1.5** pixel-space MMDiT backbone, exact-size lossless pad/unpad restoration, semantic background pixel-locking (`frame_diff = 0.0000`), a **580-item studio catalog**, a **Live Fitting Room**, and a companion **Chrome Extension**.*
+
+---
+
+## Live Fitting Room & Chrome Extension (Anywear-Style Workflow)
+- **Live Fitting Room tab:** 30 FPS mirrored webcam preview side-by-side with auto-refreshing, pixel-locked **FASHN VTON v1.5** try-on renders (runs 100% locally on an 8 GB RTX 4060 — ~22s @ 12 steps / ~36s @ 20 steps per refresh; note that true 24 FPS video diffusion requires cloud datacenter GPUs like H100s).
+- **Manifest V3 Chrome Extension (`chrome-extension/`):**
+  1. Open `chrome://extensions` → enable **Developer mode**
+  2. Click **Load unpacked** → select `chrome-extension/`
+  3. Right-click any clothing photo on any shopping website → **`Try on with PoseFit Studio`**
+
+---
+
 ## Architecture
 
 ```mermaid

@@ -312,3 +312,27 @@ input[type="range"] { accent-color: var(--text); }
   .search-box { width: 140px; }
   .compare-stage { height: 420px; }
 }
+
+/* Live Fitting Room */
+.live-head-left { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.live-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mirror-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 4px;
+}
+.mirror-pane {
+  position: relative; aspect-ratio: 4 / 3; background: #07080a;
+  border: 1px solid var(--border); border-radius: 9px; overflow: hidden;
+}
+.mirror-pane video, .mirror-pane img {
+  width: 100%; height: 100%; object-fit: contain; display: block;
+}
+.mirror-pane video { transform: scaleX(-1); }
+.mirror-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; gap: 4px; padding: 16px;
+}
+.live-footnote { margin-top: 10px; line-height: 1.45; }
+.live-footnote code { font-family: var(--mono); color: var(--text-2); }
+@media (max-width: 980px) {
+  .mirror-grid { grid-template-columns: 1fr; }
+}
