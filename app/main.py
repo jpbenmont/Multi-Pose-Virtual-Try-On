@@ -368,10 +368,10 @@ async def create_tryon_job(
     garment: UploadFile | None = File(None),
     garment_catalog_id: str | None = Form(None),
     category: str = Form("tops"),
-    garment_photo_type: str = Form("model"),
+    garment_photo_type: str = Form("auto"),
     num_timesteps: int = Form(30),
-    guidance_scale: float = Form(1.8),
-    segmentation_free: bool = Form(True),
+    guidance_scale: float = Form(1.5),
+    segmentation_free: bool = Form(False),
     hd_upscale: bool = Form(True),
     seed: int | None = Form(None),
 ) -> TryOnJobRecord:
@@ -380,7 +380,7 @@ async def create_tryon_job(
             status_code=400,
             detail="Try-on currently supports tops, bottoms, and one-pieces.",
         )
-    if garment_photo_type not in {"model", "flat-lay"}:
+    if garment_photo_type not in {"auto", "model", "flat-lay"}:
         raise HTTPException(status_code=400, detail="Invalid garment_photo_type.")
     if garment is None and not garment_catalog_id:
         raise HTTPException(status_code=400, detail="Select a catalog item or upload a garment.")
@@ -418,7 +418,7 @@ async def create_tryon_job(
             raise HTTPException(status_code=404, detail="Catalog image file missing.")
         load_rgb_image(src_path).save(garment_path, format="PNG")
         category = str(item["category"])
-        garment_photo_type = str(item.get("garment_photo_type", "flat-lay"))
+        garment_photo_type = "auto"
     else:
         assert garment is not None
         g_bytes = await garment.read()

@@ -15,6 +15,8 @@ from PIL import Image
 from app.config import settings
 from app.pose import (
     classify_pose_from_keypoints,
+    is_garment_worn_by_model,
+    is_grayscale_image,
     pad_to_canvas,
     quick_pose_check,
     remap_keypoints_to_original,
@@ -113,10 +115,10 @@ class FashnVtonEngine:
         person_image: Image.Image,
         garment_image: Image.Image,
         category: str = "tops",
-        garment_photo_type: str = "model",
+        garment_photo_type: str = "auto",
         num_timesteps: int = 30,
-        guidance_scale: float = 1.8,
-        segmentation_free: bool = True,
+        guidance_scale: float = 1.5,
+        segmentation_free: bool = False,
         seed: int | None = None,
         hd_upscale: bool = True,
     ) -> TryOnGenerationResult:
@@ -126,9 +128,33 @@ class FashnVtonEngine:
 
         actual_seed = int(seed) if seed is not None else int(time.time() * 1000) % 2_147_483_647
         original_rgb = person_image.convert("RGB")
+        garment_rgb = garment_image.convert("RGB")
         original_size = original_rgb.size
         canvas_size = (576, 864)
         padded_person, crop_box = pad_to_canvas(original_rgb, canvas_size=canvas_size)
+
+        # CRITICAL: Detect whether the garment photo has a human model wearing it.
+        # Passing a model-worn photo as 'flat-lay' causes skin/arm colors to bleed onto sleeves!
+        if garment_photo_type == "auto":
+            resolved_type = "model" if is_garment_worn_by_model(garment_rgb) else "flat-lay"
+        else:
+            # Override incorrect 'flat-lay' flag automatically if a clear human face is visible.
+            resolved_type = (
+                "model"
+                if (garment_photo_type == "flat-lay" and is_garment_worn_by_model(garment_rgb))
+                else garment_photo_type
+            )
+        logger.info(
+            "Try-on config: category=%s, garment_photo_type=%s (requested=%s), "
+            "segmentation_free=%s, steps=%d, guidance=%.1f, orig_size=%s",
+            category,
+            resolved_type,
+            garment_photo_type,
+            segmentation_free,
+            num_timesteps,
+            guidance_scale,
+            original_size,
+        )
 
         with self._lock:
             if torch.cuda.is_available():
@@ -137,13 +163,18 @@ class FashnVtonEngine:
 
             pose = self._extract_pose_overlay(padded_person)
             pose.keypoints = remap_keypoints_to_original(pose.keypoints, crop_box, original_size)
+            if is_grayscale_image(original_rgb) and not pose.quality_warning:
+                pose.quality_warning = (
+                    "Input photo is black & white — colour photos produce the most realistic blend."
+                )
+
             t0 = time.perf_counter()
 
             result = self._pipeline(
                 person_image=padded_person,
-                garment_image=garment_image.convert("RGB"),
+                garment_image=garment_rgb,
                 category=category,
-                garment_photo_type=garment_photo_type,
+                garment_photo_type=resolved_type,
                 num_timesteps=int(num_timesteps),
                 guidance_scale=float(guidance_scale),
                 segmentation_free=bool(segmentation_free),

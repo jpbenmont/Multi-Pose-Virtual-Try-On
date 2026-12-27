@@ -341,11 +341,11 @@ async function runTryOn() {
   if (customGarmentFile) {
     form.append("garment", customGarmentFile);
     form.append("category", ["tops", "bottoms", "one-pieces"].includes(activeCategory) ? activeCategory : "tops");
-    form.append("garment_photo_type", "flat-lay");
+    form.append("garment_photo_type", "auto");
   } else {
     form.append("garment_catalog_id", selectedItem.id);
     form.append("category", selectedItem.category);
-    form.append("garment_photo_type", selectedItem.garment_photo_type || "flat-lay");
+    form.append("garment_photo_type", "auto");
   }
   form.append("num_timesteps", el("steps-select").value);
   form.append("guidance_scale", el("guidance-slider").value);

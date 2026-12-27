@@ -105,16 +105,58 @@ def quick_pose_check(image: Image.Image) -> PoseAnalysis:
     return PoseAnalysis(pose_label="Detected", quality_warning=warning)
 
 
+def is_garment_worn_by_model(image: Image.Image) -> bool:
+    """Detect whether a garment photo contains a human model (face/head) vs. a pure flat-lay."""
+    import cv2
+
+    rgb = np.array(image.convert("RGB"))
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    h, w = gray.shape[:2]
+
+    # 1. Fast Haar cascade frontal face check (catches studio model photos reliably).
+    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+    if cascade_path.exists():
+        clf = cv2.CascadeClassifier(str(cascade_path))
+        faces = clf.detectMultiScale(
+            gray,
+            scaleFactor=1.1,
+            minNeighbors=4,
+            minSize=(max(24, w // 12), max(24, h // 12)),
+        )
+        if len(faces) > 0:
+            return True
+
+    # 2. Fallback: check upper-region skin-tone presence for headless/profile model shots.
+    hsv = cv2.cvtColor(rgb[: int(h * 0.45), :], cv2.COLOR_RGB2HSV)
+    skin_mask = cv2.inRange(
+        hsv,
+        np.array([0, 35, 50], dtype=np.uint8),
+        np.array([25, 190, 255], dtype=np.uint8),
+    )
+    skin_ratio = float(np.count_nonzero(skin_mask)) / max(1, skin_mask.size)
+    return skin_ratio > 0.14
+
+
+def is_grayscale_image(image: Image.Image, threshold: float = 4.0) -> bool:
+    """Return True if an RGB image is effectively black-and-white / monochrome."""
+    arr = np.asarray(image.convert("RGB"), dtype=np.float32)
+    diff_rg = float(np.mean(np.abs(arr[:, :, 0] - arr[:, :, 1])))
+    diff_gb = float(np.mean(np.abs(arr[:, :, 1] - arr[:, :, 2])))
+    return max(diff_rg, diff_gb) < threshold
+
+
 def pad_to_canvas(
     image: Image.Image,
     canvas_size: tuple[int, int] = (576, 864),
-    fill_color: tuple[int, int, int] = (240, 240, 240),
+    fill_color: tuple[int, int, int] | None = None,
 ) -> tuple[Image.Image, tuple[int, int, int, int]]:
     """Letterbox an image into canvas_size preserving 100% of its pixels and aspect ratio.
 
-    Returns (padded_canvas, (left, top, right, bottom)) for lossless unpadding back to
-    the exact user-uploaded dimensions.
+    Uses edge-replicated background fill when fill_color is None to eliminate harsh white
+    bar seams in diffusion outputs.
     """
+    import cv2
+
     rgb = image.convert("RGB")
     orig_w, orig_h = rgb.size
     cw, ch = canvas_size
@@ -123,10 +165,20 @@ def pad_to_canvas(
     fit_h = max(1, int(round(orig_h * scale)))
 
     resized = rgb.resize((fit_w, fit_h), resample=Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", (cw, ch), fill_color)
     left = (cw - fit_w) // 2
     top = (ch - fit_h) // 2
-    canvas.paste(resized, (left, top))
+    right_pad = cw - fit_w - left
+    bottom_pad = ch - fit_h - top
+
+    if fill_color is not None:
+        canvas = Image.new("RGB", (cw, ch), fill_color)
+        canvas.paste(resized, (left, top))
+    else:
+        arr = np.array(resized)
+        padded = cv2.copyMakeBorder(
+            arr, top, bottom_pad, left, right_pad, borderType=cv2.BORDER_REPLICATE
+        )
+        canvas = Image.fromarray(padded)
     return canvas, (left, top, left + fit_w, top + fit_h)
 
 
