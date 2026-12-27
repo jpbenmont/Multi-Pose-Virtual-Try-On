@@ -1,5 +1,6 @@
 # PoseFit Studio — Multi-Pose Virtual Try-On
 
+[![CI](https://github.com/jpbenmont/Multi-Pose-Virtual-Try-On/actions/workflows/ci.yml/badge.svg)](https://github.com/jpbenmont/Multi-Pose-Virtual-Try-On/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.x%20CUDA%20BF16-EE4C2C?logo=pytorch&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-WebSockets-009688?logo=fastapi&logoColor=white)
