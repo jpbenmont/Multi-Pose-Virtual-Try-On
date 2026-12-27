@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PoseFit Studio — Multi-Pose Virtual Try-On</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="status-dot" id="status-dot"></span>
+        <span class="wordmark">PoseFit Studio</span>
+        <span class="divider"></span>
+        <span class="meta mono" id="sys-meta">Initializing…</span>
+      </div>
+      <div class="top-links">
+        <a class="link-btn" href="/docs" target="_blank">OpenAPI</a>
+        <button class="btn btn-quiet" id="btn-new">Clear</button>
+        <button class="btn btn-primary" id="btn-run">Generate Try-On</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- Left: Inputs & Controls -->
+      <aside class="controls-col">
+        <section class="panel">
+          <div class="panel-head">
+            <span class="section-label">1. Garment</span>
+            <select id="garment-type" class="mini-select" aria-label="Garment photo type">
+              <option value="model">Worn (model)</option>
+              <option value="flat-lay">Flat-lay</option>
+            </select>
+          </div>
+          <label class="upload-tile garment-tile" for="garment-input" id="garment-drop">
+            <input type="file" id="garment-input" accept="image/png,image/jpeg,image/webp" />
+            <img id="garment-preview" class="hidden" alt="Selected garment" />
+            <div class="tile-empty" id="garment-empty">
+              <span class="empty-title">Drop garment photo</span>
+              <span class="empty-sub">PNG, JPG, WebP</span>
+            </div>
+          </label>
+          <div class="seg-row" role="group" aria-label="Category">
+            <button class="seg active" data-cat="tops">Tops</button>
+            <button class="seg" data-cat="bottoms">Bottoms</button>
+            <button class="seg" data-cat="one-pieces">One-Piece</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <span class="section-label">2. Person Poses</span>
+            <span class="mono muted-xs" id="pose-count">0 / 6</span>
+          </div>
+          <label class="upload-btn-box" for="poses-input">
+            <input type="file" id="poses-input" accept="image/png,image/jpeg,image/webp" multiple />
+            <span>+ Add pose photos (front, 3/4, side)</span>
+          </label>
+          <div class="pose-tray" id="pose-tray"></div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <span class="section-label">3. Diffusion Settings</span>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="steps-select">Timesteps</label>
+              <span class="mono muted-xs" id="steps-note">Balanced</span>
+            </div>
+            <select id="steps-select">
+              <option value="20">20 · Fast</option>
+              <option value="30" selected>30 · Balanced</option>
+              <option value="50">50 · Studio</option>
+            </select>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label for="guidance-slider">Guidance scale</label>
+              <span class="mono muted-xs" id="guidance-val">1.5</span>
+            </div>
+            <input type="range" id="guidance-slider" min="1.0" max="3.0" step="0.1" value="1.5" />
+          </div>
+          <div class="field">
+            <label for="seed-input">Seed (optional)</label>
+            <input type="number" id="seed-input" placeholder="Random" min="0" />
+          </div>
+          <label class="check">
+            <input type="checkbox" id="maskless-toggle" checked />
+            <span>Segmentation-free (maskless mode)</span>
+          </label>
+        </section>
+      </aside>
+
+      <!-- Right: Studio Stage & Results -->
+      <section class="stage-col">
+        <div class="progress-strip hidden" id="progress-strip">
+          <span class="mono" id="progress-text">Preparing job…</span>
+          <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+
+        <section class="panel stage-panel">
+          <div class="panel-head">
+            <div class="stage-meta">
+              <span class="section-label">Preview</span>
+              <span class="mono muted-xs" id="active-meta">Upload a garment and 1–6 poses to start.</span>
+            </div>
+            <div class="stage-tools">
+              <label class="check compact-check">
+                <input type="checkbox" id="toggle-skeleton" />
+                <span>DWPose</span>
+              </label>
+              <a class="link-btn hidden" id="dl-single" download>Result PNG</a>
+              <a class="link-btn hidden" id="dl-compare" download>Compare PNG</a>
+              <a class="link-btn hidden" id="dl-grid" download>Lookbook Grid</a>
+              <a class="link-btn hidden" id="dl-zip" download>ZIP All</a>
+            </div>
+          </div>
+
+          <div class="compare-stage" id="compare-stage">
+            <div class="stage-empty" id="stage-empty">
+              <div class="frame-mark"></div>
+              <p class="empty-title">Multi-Pose Lookbook Stage</p>
+              <p class="empty-sub">Drag the divider to compare original pose vs. pixel-space MMDiT try-on result.</p>
+            </div>
+            <img id="cmp-after" class="cmp-img hidden" alt="Try-on result" />
+            <div class="cmp-before-clip hidden" id="cmp-before-clip">
+              <img id="cmp-before" class="cmp-img" alt="Original pose" />
+            </div>
+            <canvas id="skeleton-canvas" class="hidden"></canvas>
+            <div class="split-handle hidden" id="split-handle">
+              <span class="split-knob">↔</span>
+            </div>
+            <span class="corner-tag tag-left hidden" id="tag-before">ORIGINAL</span>
+            <span class="corner-tag tag-right hidden" id="tag-after">TRY-ON</span>
+          </div>
+
+          <div class="warning-strip hidden" id="pose-warning"></div>
+
+          <!-- Pose switcher strip -->
+          <div class="results-strip hidden" id="results-strip"></div>
+        </section>
+
+        <!-- Recent Runs -->
+        <section class="panel">
+          <div class="panel-head">
+            <span class="section-label">Recent Lookbooks</span>
+            <span class="mono muted-xs" id="history-count">0 saved</span>
+          </div>
+          <div class="history-list" id="history-list">
+            <span class="muted-xs">Completed multi-pose batches appear here automatically.</span>
+          </div>
+        </section>
+
+        <!-- Local Hardware Benchmarks -->
+        <section class="panel hidden" id="bench-panel">
+          <div class="panel-head">
+            <span class="section-label">Hardware Benchmarks</span>
+            <span class="mono muted-xs" id="bench-gpu">—</span>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Timesteps</th>
+                <th>Precision</th>
+                <th>Resolution</th>
+                <th class="num">Time / Pose</th>
+                <th class="num">Peak VRAM</th>
+              </tr>
+            </thead>
+            <tbody id="bench-body"></tbody>
+          </table>
+        </section>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>PoseFit Studio · MIT Code</span>
+      <span>FASHN VTON v1.5 (Apache-2.0) · DWPose &amp; YOLOX (Apache-2.0)</span>
+    </footer>
+  </div>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

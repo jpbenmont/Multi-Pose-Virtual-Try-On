@@ -1,0 +1,29 @@
+{
+  "timestamp_utc": "2026-12-27T15:52:17.741461+00:00",
+  "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+  "torch_version": "2.11.0+cu128",
+  "model": "fashn-ai/fashn-vton-1.5 (972M pixel-space MMDiT)",
+  "results": [
+    {
+      "num_timesteps": 20,
+      "precision": "bf16",
+      "elapsed_s": 35.8,
+      "peak_vram_mb": 3027.1,
+      "resolution": "576x864"
+    },
+    {
+      "num_timesteps": 30,
+      "precision": "bf16",
+      "elapsed_s": 51.97,
+      "peak_vram_mb": 3027.1,
+      "resolution": "576x864"
+    },
+    {
+      "num_timesteps": 50,
+      "precision": "bf16",
+      "elapsed_s": 86.49,
+      "peak_vram_mb": 3027.1,
+      "resolution": "576x864"
+    }
+  ]
+}

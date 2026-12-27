@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies (CPU)
+        run: |
+          uv pip install --index-url https://download.pytorch.org/whl/cpu torch
+          uv pip install pytest ruff numpy pillow opencv-python-headless pydantic pydantic-settings fastapi httpx
+
+      - name: Lint with Ruff
+        run: .venv/bin/ruff check app scripts tests
+
+      - name: Run unit tests
+        run: .venv/bin/pytest -v
