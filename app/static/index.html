@@ -186,8 +186,16 @@
             </div>
             <canvas id="skeleton-canvas" class="hidden"></canvas>
             <div class="split-handle hidden" id="split-handle"><span class="split-knob">↔</span></div>
-            <span class="corner-tag tag-left hidden" id="tag-before">BEFORE</span>
+            <span class="corner-tag tag-left hidden" id="tag-before">ORIGINAL</span>
             <span class="corner-tag tag-right hidden" id="tag-after">AFTER</span>
+            <div class="gen-overlay hidden" id="gen-overlay" aria-live="polite">
+              <div class="gen-scan"></div>
+              <div class="gen-center">
+                <div class="gen-spinner"></div>
+                <p class="gen-label" id="gen-label">Generating try-on…</p>
+                <span class="mono gen-timer" id="gen-timer">0.0s</span>
+              </div>
+            </div>
           </div>
 
           <div class="warning-strip hidden" id="pose-warning"></div>

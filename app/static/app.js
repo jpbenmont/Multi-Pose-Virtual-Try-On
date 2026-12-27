@@ -12,6 +12,28 @@ let skeletonEdges = [];
 let jobWs = null;
 let draggingSplit = false;
 let camStream = null;
+let genTimerHandle = null;
+let genStartMs = 0;
+
+function startGenOverlay(label = "Generating try-on…") {
+  el("gen-label").textContent = label;
+  el("gen-timer").textContent = "0.0s";
+  el("gen-overlay").classList.remove("hidden");
+  genStartMs = performance.now();
+  if (genTimerHandle) clearInterval(genTimerHandle);
+  genTimerHandle = setInterval(() => {
+    const secs = (performance.now() - genStartMs) / 1000;
+    el("gen-timer").textContent = `${secs.toFixed(1)}s`;
+  }, 100);
+}
+
+function stopGenOverlay() {
+  if (genTimerHandle) {
+    clearInterval(genTimerHandle);
+    genTimerHandle = null;
+  }
+  el("gen-overlay").classList.add("hidden");
+}
 
 async function init() {
   try {
@@ -181,6 +203,7 @@ function showResult(job, item) {
   switchView("result");
 
   el("stage-empty").classList.add("hidden");
+  el("gen-overlay").classList.add("hidden");
   el("cmp-after").src = item.output_url;
   el("cmp-before").src = item.input_url;
   el("cmp-after").classList.remove("hidden");
@@ -311,6 +334,7 @@ async function runTryOn() {
   el("tag-before").classList.add("hidden");
   el("tag-after").textContent = "GENERATING…";
   el("tag-after").classList.remove("hidden");
+  startGenOverlay(`Generating ${poseFiles.length} pose${poseFiles.length > 1 ? "s" : ""}…`);
 
   const form = new FormData();
   poseFiles.forEach((f) => form.append("poses", f));
@@ -342,12 +366,19 @@ async function runTryOn() {
       if (msg.event === "progress") {
         el("progress-fill").style.width = `${Math.max(12, Math.round((msg.completed / Math.max(1, msg.total)) * 100))}%`;
         el("progress-text").textContent = msg.message;
+        el("gen-label").textContent = msg.message;
+        el("gen-overlay").classList.remove("hidden");
       } else if (msg.event === "pose_done") {
         activeJob.results.push(msg.item);
         el("progress-fill").style.width = `${Math.round((msg.completed / msg.total) * 100)}%`;
         el("progress-text").textContent = `Done ${msg.completed}/${msg.total}`;
         showResult(activeJob, msg.item);
+        if (msg.completed < msg.total) {
+          el("gen-label").textContent = `Pose ${msg.completed}/${msg.total} done · next pose…`;
+          el("gen-overlay").classList.remove("hidden");
+        }
       } else if (msg.event === "completed") {
+        stopGenOverlay();
         el("progress-fill").style.width = "100%";
         el("progress-text").textContent = `Ready · avg ${msg.job.avg_elapsed_s}s/pose`;
         if (msg.job.results.length > 0) showResult(msg.job, msg.job.results[0]);
@@ -355,12 +386,14 @@ async function runTryOn() {
         btn.textContent = "Try On Selected Item";
         renderHistory(await (await fetch("/api/jobs")).json());
       } else if (msg.event === "failed") {
+        stopGenOverlay();
         el("progress-text").textContent = `Error: ${msg.error}`;
         btn.disabled = false;
         btn.textContent = "Try On Selected Item";
       }
     };
   } catch (err) {
+    stopGenOverlay();
     el("progress-text").textContent = `Error: ${err.message}`;
     btn.disabled = false;
     btn.textContent = "Try On Selected Item";
