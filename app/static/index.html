@@ -50,7 +50,10 @@
             </div>
             <div class="pose-tray hidden" id="pose-tray"></div>
           </label>
-          <label class="add-more hidden" id="add-more-btn" for="poses-input">+ Add another pose</label>
+          <div class="photo-actions">
+            <label class="add-more" id="add-more-btn" for="poses-input">+ Upload photo</label>
+            <button type="button" class="add-more cam-btn" id="btn-open-cam">Take webcam photo</button>
+          </div>
         </section>
 
         <section class="panel">
@@ -75,18 +78,22 @@
               <div class="field">
                 <label for="steps-select">Quality (timesteps)</label>
                 <select id="steps-select">
-                  <option value="20" selected>Fast · 20 steps (~36s)</option>
-                  <option value="30">Balanced · 30 steps (~52s)</option>
+                  <option value="20">Fast · 20 steps (~36s)</option>
+                  <option value="30" selected>Balanced · 30 steps (~52s)</option>
                   <option value="50">Studio · 50 steps (~86s)</option>
                 </select>
               </div>
               <div class="field">
                 <div class="field-row">
                   <label for="guidance-slider">Guidance</label>
-                  <span class="mono muted-xs" id="guidance-val">1.5</span>
+                  <span class="mono muted-xs" id="guidance-val">1.8</span>
                 </div>
-                <input type="range" id="guidance-slider" min="1.0" max="3.0" step="0.1" value="1.5" />
+                <input type="range" id="guidance-slider" min="1.0" max="3.0" step="0.1" value="1.8" />
               </div>
+              <label class="check">
+                <input type="checkbox" id="hd-toggle" checked />
+                <span>2× HD upscale &amp; sharpen (1152×1728)</span>
+              </label>
               <label class="check">
                 <input type="checkbox" id="maskless-toggle" checked />
                 <span>Maskless mode (keeps hair, hands &amp; fit)</span>
@@ -136,7 +143,17 @@
                 <option value="women">Women</option>
                 <option value="unisex">Unisex</option>
               </select>
-              <input type="search" id="search-input" class="search-box" placeholder="Search colour, shirt, jeans…" />
+              <select id="colour-filter" class="mini-select hidden" aria-label="Filter by colour">
+                <option value="all">All colours</option>
+              </select>
+              <select id="sort-select" class="mini-select" aria-label="Sort items">
+                <option value="curated">Sort: Curated</option>
+                <option value="gender">Sort: Gender</option>
+                <option value="type">Sort: Type</option>
+                <option value="colour">Sort: Colour</option>
+                <option value="name">Sort: Name A–Z</option>
+              </select>
+              <input type="search" id="search-input" class="search-box" placeholder="Search…" />
             </div>
           </div>
           <p class="cat-note hidden" id="cat-note">
@@ -194,6 +211,29 @@
       <span>PoseFit Studio · MIT Code</span>
       <span>FASHN VTON v1.5 (Apache-2.0) · DWPose (Apache-2.0) · Real catalog photos via ceyda/fashion-products-small</span>
     </footer>
+  </div>
+
+  <!-- Live Webcam Pose Capture Modal (Anywear-style silhouette frame) -->
+  <div class="modal-backdrop hidden" id="cam-modal">
+    <div class="cam-dialog">
+      <div class="panel-head">
+        <span class="section-label">Capture Pose Photo</span>
+        <button type="button" class="link-btn" id="btn-close-cam">Close</button>
+      </div>
+      <div class="cam-viewport">
+        <video id="cam-video" autoplay playsinline muted></video>
+        <div class="body-guide" aria-hidden="true">
+          <div class="guide-head"></div>
+          <div class="guide-torso"></div>
+        </div>
+        <div class="countdown hidden" id="cam-countdown">3</div>
+      </div>
+      <p class="muted-xs cam-tip">Align your head &amp; shoulders inside the 2:3 frame for best try-on realism.</p>
+      <div class="cam-actions">
+        <button type="button" class="btn" id="btn-cam-timer">3s Timer</button>
+        <button type="button" class="btn btn-primary" id="btn-cam-snap">Capture Pose</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="/static/app.js"></script>

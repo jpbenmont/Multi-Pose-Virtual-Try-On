@@ -11,6 +11,7 @@ let activeResult = null;
 let skeletonEdges = [];
 let jobWs = null;
 let draggingSplit = false;
+let camStream = null;
 
 async function init() {
   try {
@@ -57,14 +58,25 @@ async function loadCatalog(category = activeCategory) {
   el("cat-note").classList.toggle("hidden", isTryOn);
 
   const gender = el("gender-filter").value;
+  const colour = el("colour-filter").value;
+  const sort = el("sort-select").value;
   const q = el("search-input").value.trim();
-  const params = new URLSearchParams({ category, gender, limit: "200" });
+  const params = new URLSearchParams({ category, gender, sort, limit: "200" });
+  if (colour && colour !== "all") params.set("colour", colour);
   if (q) params.set("q", q);
 
   const res = await fetch(`/api/catalog?${params.toString()}`);
   const data = await res.json();
   catalogCounts = data.counts || {};
   el("catalog-total").textContent = data.total ? `(${data.total})` : "";
+
+  const colSel = el("colour-filter");
+  const availColours = data.colours || [];
+  colSel.classList.toggle("hidden", availColours.length === 0);
+  if (availColours.length > 0 && colSel.options.length <= 1) {
+    colSel.innerHTML = `<option value="all">All colours</option>` +
+      availColours.map((c) => `<option value="${c}">${c}</option>`).join("");
+  }
 
   document.querySelectorAll(".cat-btn").forEach((btn) => {
     const c = btn.dataset.cat;
@@ -133,7 +145,6 @@ function renderPoseTray() {
   const has = poseFiles.length > 0;
   el("photo-empty").classList.toggle("hidden", has);
   el("pose-tray").classList.toggle("hidden", !has);
-  el("add-more-btn").classList.toggle("hidden", !has || poseFiles.length >= 6);
 
   const tray = el("pose-tray");
   tray.innerHTML = "";
@@ -295,6 +306,7 @@ async function runTryOn() {
   form.append("num_timesteps", el("steps-select").value);
   form.append("guidance_scale", el("guidance-slider").value);
   form.append("segmentation_free", el("maskless-toggle").checked ? "true" : "false");
+  form.append("hd_upscale", el("hd-toggle").checked ? "true" : "false");
 
   try {
     const res = await fetch("/api/tryon", { method: "POST", body: form });
@@ -339,9 +351,87 @@ async function runTryOn() {
 el("tab-wardrobe").addEventListener("click", () => switchView("wardrobe"));
 el("tab-result").addEventListener("click", () => switchView("result"));
 document.querySelectorAll(".cat-btn").forEach((b) => {
-  b.addEventListener("click", () => loadCatalog(b.dataset.cat));
+  b.addEventListener("click", () => {
+    el("colour-filter").innerHTML = `<option value="all">All colours</option>`;
+    loadCatalog(b.dataset.cat);
+  });
 });
 el("gender-filter").addEventListener("change", () => loadCatalog(activeCategory));
+el("colour-filter").addEventListener("change", () => loadCatalog(activeCategory));
+el("sort-select").addEventListener("change", () => loadCatalog(activeCategory));
+
+async function openCamModal() {
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+      audio: false,
+    });
+    el("cam-video").srcObject = camStream;
+    el("cam-modal").classList.remove("hidden");
+  } catch (err) {
+    alert(`Could not open webcam: ${err.message}`);
+  }
+}
+
+function closeCamModal() {
+  if (camStream) {
+    camStream.getTracks().forEach((t) => t.stop());
+    camStream = null;
+  }
+  el("cam-video").srcObject = null;
+  el("cam-countdown").classList.add("hidden");
+  el("cam-modal").classList.add("hidden");
+}
+
+function snapWebcamFrame() {
+  const v = el("cam-video");
+  if (!v.videoWidth || !v.videoHeight) return;
+  const vw = v.videoWidth;
+  const vh = v.videoHeight;
+  const targetRatio = 2 / 3;
+  let sx = 0, sy = 0, sw = vw, sh = vh;
+  if (vw / vh > targetRatio) {
+    sw = Math.round(vh * targetRatio);
+    sx = Math.round((vw - sw) / 2);
+  } else {
+    sh = Math.round(vw / targetRatio);
+    sy = Math.round((vh - sh) / 2);
+  }
+  const c = document.createElement("canvas");
+  c.width = 576;
+  c.height = 864;
+  const ctx = c.getContext("2d");
+  ctx.translate(c.width, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  c.toBlob((blob) => {
+    if (!blob) return;
+    const f = new File([blob], `webcam_pose_${poseFiles.length + 1}.jpg`, { type: "image/jpeg" });
+    poseFiles = [...poseFiles, f].slice(0, 6);
+    renderPoseTray();
+    closeCamModal();
+  }, "image/jpeg", 0.94);
+}
+
+el("btn-open-cam").addEventListener("click", openCamModal);
+el("btn-close-cam").addEventListener("click", closeCamModal);
+el("btn-cam-snap").addEventListener("click", snapWebcamFrame);
+el("btn-cam-timer").addEventListener("click", () => {
+  const cd = el("cam-countdown");
+  let n = 3;
+  cd.textContent = String(n);
+  cd.classList.remove("hidden");
+  const timer = setInterval(() => {
+    n -= 1;
+    if (n <= 0) {
+      clearInterval(timer);
+      cd.classList.add("hidden");
+      snapWebcamFrame();
+    } else {
+      cd.textContent = String(n);
+    }
+  }, 1000);
+});
 let searchDebounce = null;
 el("search-input").addEventListener("input", () => {
   clearTimeout(searchDebounce);

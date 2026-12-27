@@ -102,8 +102,38 @@ body {
 .add-more {
   display: block; text-align: center; font-size: 0.74rem; color: var(--text-2);
   margin-top: 8px; padding: 6px; border: 1px solid var(--border); border-radius: 7px; cursor: pointer;
+  background: transparent; font-family: var(--sans); width: 100%;
 }
 .add-more:hover { color: var(--text); border-color: #3a414d; }
+.photo-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cam-btn { color: var(--text); background: var(--raised); }
+
+/* Webcam capture modal */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(6, 7, 9, 0.82); backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px;
+}
+.cam-dialog {
+  width: 100%; max-width: 440px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+}
+.cam-viewport {
+  position: relative; width: 100%; aspect-ratio: 2 / 3; max-height: 520px;
+  background: #07080a; border-radius: 9px; overflow: hidden; border: 1px solid var(--border);
+}
+#cam-video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+.body-guide {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; pointer-events: none; gap: 8px;
+}
+.guide-head { width: 28%; aspect-ratio: 1 / 1.25; border: 1px dashed rgba(242, 243, 245, 0.55); border-radius: 50%; margin-top: -8%; }
+.guide-torso { width: 66%; height: 48%; border: 1px dashed rgba(242, 243, 245, 0.45); border-radius: 42px 42px 12px 12px; }
+.countdown {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-size: 4rem; font-weight: 700; color: var(--text); background: rgba(11, 12, 14, 0.45);
+}
+.cam-tip { margin-top: 8px; text-align: center; }
+.cam-actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 8px; margin-top: 10px; }
 
 .selected-card {
   display: flex; align-items: center; gap: 10px;

@@ -137,16 +137,28 @@ async def skeleton_meta() -> dict[str, object]:
 async def get_catalog(
     category: str | None = None,
     gender: str | None = None,
+    colour: str | None = None,
     q: str | None = None,
+    sort: str = "curated",
     limit: int = 200,
 ) -> JSONResponse:
     data = _load_catalog()
-    items = list(data.get("items", []))
-    if category and category != "all":
-        items = [i for i in items if i.get("category") == category]
+    all_items = list(data.get("items", []))
+    # Collect available colours for the selected category so filter UI stays clean.
+    scoped = (
+        [i for i in all_items if i.get("category") == category]
+        if (category and category != "all")
+        else all_items
+    )
+    colours = sorted({str(i.get("colour", "")).strip() for i in scoped if i.get("colour")})
+
+    items = list(scoped)
     if gender and gender.lower() != "all":
         g_low = gender.lower()
-        items = [i for i in items if g_low in str(i.get("gender", "")).lower()]
+        items = [i for i in items if g_low == str(i.get("gender", "")).strip().lower()]
+    if colour and colour.lower() != "all":
+        c_low = colour.lower()
+        items = [i for i in items if c_low == str(i.get("colour", "")).strip().lower()]
     if q and q.strip():
         needle = q.strip().lower()
         items = [
@@ -155,11 +167,53 @@ async def get_catalog(
             if needle in str(i.get("name", "")).lower()
             or needle in str(i.get("colour", "")).lower()
             or needle in str(i.get("article_type", "")).lower()
+            or needle in str(i.get("gender", "")).lower()
         ]
+
+    # Deterministic, clean sorting for every view.
+    gender_rank = {"men": 0, "women": 1, "unisex": 2, "boys": 3, "girls": 4}
+    if sort == "colour":
+        items.sort(
+            key=lambda i: (
+                str(i.get("colour") or "zzz").lower(),
+                gender_rank.get(str(i.get("gender", "")).lower(), 9),
+                str(i.get("name", "")).lower(),
+            )
+        )
+    elif sort == "name":
+        items.sort(key=lambda i: str(i.get("name", "")).lower())
+    elif sort == "type":
+        items.sort(
+            key=lambda i: (
+                str(i.get("article_type", "")).lower(),
+                gender_rank.get(str(i.get("gender", "")).lower(), 9),
+                str(i.get("name", "")).lower(),
+            )
+        )
+    elif sort == "gender":
+        items.sort(
+            key=lambda i: (
+                gender_rank.get(str(i.get("gender", "")).lower(), 9),
+                str(i.get("colour") or "zzz").lower(),
+                str(i.get("name", "")).lower(),
+            )
+        )
+    else:
+        # Curated default: Men -> Women -> Unisex, grouped by article type & colour.
+        items.sort(
+            key=lambda i: (
+                gender_rank.get(str(i.get("gender", "")).lower(), 9),
+                str(i.get("article_type", "")).lower(),
+                str(i.get("colour") or "zzz").lower(),
+                int(i["id"]) if str(i.get("id", "")).isdigit() else 0,
+            )
+        )
+
     return JSONResponse(
         {
             "total": data.get("total", 0),
             "counts": data.get("counts", {}),
+            "colours": colours,
             "filtered": len(items),
             "items": items[: max(1, min(600, limit))],
         }
@@ -197,6 +251,7 @@ async def _run_tryon_job(
     guidance_scale: float,
     segmentation_free: bool,
     base_seed: int | None,
+    hd_upscale: bool = True,
 ) -> None:
     record = state.store.get(job_id)
     if record is None:
@@ -238,6 +293,7 @@ async def _run_tryon_job(
                 guidance_scale,
                 segmentation_free,
                 pose_seed,
+                hd_upscale,
             )
 
             out_path = jdir / f"result_{idx:02d}.png"
@@ -314,8 +370,9 @@ async def create_tryon_job(
     category: str = Form("tops"),
     garment_photo_type: str = Form("model"),
     num_timesteps: int = Form(30),
-    guidance_scale: float = Form(1.5),
+    guidance_scale: float = Form(1.8),
     segmentation_free: bool = Form(True),
+    hd_upscale: bool = Form(True),
     seed: int | None = Form(None),
 ) -> TryOnJobRecord:
     if category not in {"tops", "bottoms", "one-pieces"}:
@@ -404,6 +461,7 @@ async def create_tryon_job(
             guidance_scale=guidance_scale,
             segmentation_free=segmentation_free,
             base_seed=seed,
+            hd_upscale=hd_upscale,
         )
     )
     return record

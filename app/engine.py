@@ -13,7 +13,12 @@ import torch
 from PIL import Image
 
 from app.config import settings
-from app.pose import classify_pose_from_keypoints, quick_pose_check
+from app.pose import (
+    classify_pose_from_keypoints,
+    polish_output_hd,
+    quick_pose_check,
+    smart_portrait_crop,
+)
 from app.schemas import PoseAnalysis
 
 logger = logging.getLogger(__name__)
@@ -109,26 +114,28 @@ class FashnVtonEngine:
         category: str = "tops",
         garment_photo_type: str = "model",
         num_timesteps: int = 30,
-        guidance_scale: float = 1.5,
+        guidance_scale: float = 1.8,
         segmentation_free: bool = True,
         seed: int | None = None,
+        hd_upscale: bool = True,
     ) -> TryOnGenerationResult:
         """Run one pixel-space try-on inference and release unused VRAM afterwards."""
         if self._pipeline is None:
             self.load()
 
         actual_seed = int(seed) if seed is not None else int(time.time() * 1000) % 2_147_483_647
+        framed_person = smart_portrait_crop(person_image)
 
         with self._lock:
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
                 torch.cuda.reset_peak_memory_stats()
 
-            pose = self._extract_pose_overlay(person_image)
+            pose = self._extract_pose_overlay(framed_person)
             t0 = time.perf_counter()
 
             result = self._pipeline(
-                person_image=person_image.convert("RGB"),
+                person_image=framed_person,
                 garment_image=garment_image.convert("RGB"),
                 category=category,
                 garment_photo_type=garment_photo_type,
@@ -146,7 +153,7 @@ class FashnVtonEngine:
                 peak_vram = None
 
             elapsed = round(time.perf_counter() - t0, 2)
-            out_img = result.images[0].convert("RGB")
+            out_img = polish_output_hd(result.images[0], upscale=hd_upscale)
             return TryOnGenerationResult(
                 image=out_img,
                 elapsed_s=elapsed,

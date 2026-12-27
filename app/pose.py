@@ -103,5 +103,36 @@ def quick_pose_check(image: Image.Image) -> PoseAnalysis:
     if min(w, h) < 384:
         warning = "Low resolution photo (<384px) — higher resolution recommended."
     elif w / max(1, h) > 1.4:
-        warning = "Wide landscape frame — portrait framing around the body gives sharper try-on."
+        warning = "Wide landscape frame — auto-cropped to 2:3 portrait for sharper try-on."
     return PoseAnalysis(pose_label="Detected", quality_warning=warning)
+
+
+def smart_portrait_crop(
+    image: Image.Image,
+    target_ratio: float = 2.0 / 3.0,
+) -> Image.Image:
+    """Center-crop wide images to a 2:3 portrait ratio so the torso fills the try-on canvas.
+
+    Preserves portrait images untouched (slightly biased upward when cropping wide shots
+    so head and shoulders aren't clipped).
+    """
+    rgb = image.convert("RGB")
+    w, h = rgb.size
+    cur_ratio = w / max(1, h)
+    if cur_ratio <= target_ratio * 1.18:
+        return rgb
+
+    new_w = max(1, int(round(h * target_ratio)))
+    left = max(0, (w - new_w) // 2)
+    return rgb.crop((left, 0, left + new_w, h))
+
+
+def polish_output_hd(image: Image.Image, upscale: bool = True) -> Image.Image:
+    """Apply clean Lanczos 2x upscale and subtle unsharp mask for crisp garment detail."""
+    from PIL import ImageFilter
+
+    rgb = image.convert("RGB")
+    if upscale:
+        w, h = rgb.size
+        rgb = rgb.resize((w * 2, h * 2), resample=Image.Resampling.LANCZOS)
+    return rgb.filter(ImageFilter.UnsharpMask(radius=1.0, percent=40, threshold=4))

@@ -77,3 +77,18 @@ def test_job_store_roundtrip(tmp_path: Path) -> None:
     reloaded = JobStore(tmp_path)
     got = reloaded.get("abc123")
     assert got is not None and got.total_poses == 2 and got.category == "tops"
+
+
+def test_smart_portrait_crop_and_hd_polish() -> None:
+    from app.pose import polish_output_hd, smart_portrait_crop
+
+    wide = Image.new("RGB", (1280, 720), (180, 170, 165))
+    cropped = smart_portrait_crop(wide)
+    assert cropped.size[0] < cropped.size[1]
+    assert abs((cropped.size[0] / cropped.size[1]) - (2.0 / 3.0)) < 0.02
+
+    portrait = Image.new("RGB", (576, 864), (180, 170, 165))
+    assert smart_portrait_crop(portrait).size == (576, 864)
+
+    hd = polish_output_hd(portrait, upscale=True)
+    assert hd.size == (1152, 1728)
