@@ -15,9 +15,10 @@ from PIL import Image
 from app.config import settings
 from app.pose import (
     classify_pose_from_keypoints,
-    polish_output_hd,
+    pad_to_canvas,
     quick_pose_check,
-    smart_portrait_crop,
+    remap_keypoints_to_original,
+    restore_original_size,
 )
 from app.schemas import PoseAnalysis
 
@@ -124,18 +125,22 @@ class FashnVtonEngine:
             self.load()
 
         actual_seed = int(seed) if seed is not None else int(time.time() * 1000) % 2_147_483_647
-        framed_person = smart_portrait_crop(person_image)
+        original_rgb = person_image.convert("RGB")
+        original_size = original_rgb.size
+        canvas_size = (576, 864)
+        padded_person, crop_box = pad_to_canvas(original_rgb, canvas_size=canvas_size)
 
         with self._lock:
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
                 torch.cuda.reset_peak_memory_stats()
 
-            pose = self._extract_pose_overlay(framed_person)
+            pose = self._extract_pose_overlay(padded_person)
+            pose.keypoints = remap_keypoints_to_original(pose.keypoints, crop_box, original_size)
             t0 = time.perf_counter()
 
             result = self._pipeline(
-                person_image=framed_person,
+                person_image=padded_person,
                 garment_image=garment_image.convert("RGB"),
                 category=category,
                 garment_photo_type=garment_photo_type,
@@ -153,7 +158,14 @@ class FashnVtonEngine:
                 peak_vram = None
 
             elapsed = round(time.perf_counter() - t0, 2)
-            out_img = polish_output_hd(result.images[0], upscale=hd_upscale)
+            # Strictly restore exact uploaded width x height and aspect ratio.
+            out_img = restore_original_size(
+                result.images[0],
+                crop_box=crop_box,
+                canvas_size=canvas_size,
+                original_size=original_size,
+                sharpen=hd_upscale,
+            )
             return TryOnGenerationResult(
                 image=out_img,
                 elapsed_s=elapsed,

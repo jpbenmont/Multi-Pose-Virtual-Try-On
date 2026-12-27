@@ -18,14 +18,17 @@ def make_comparison_image(
     generated: Image.Image,
     pose_label: str = "",
 ) -> Image.Image:
-    """Create a crisp side-by-side Before | After comparison image."""
-    tw, th = generated.size
-    orig_fit = _fit_cover(original, (tw, th))
+    """Create a crisp side-by-side Before | After image at the exact uploaded dimensions."""
+    tw, th = original.size
+    orig_rgb = original.convert("RGB")
+    gen_rgb = generated.convert("RGB")
+    if gen_rgb.size != (tw, th):
+        gen_rgb = gen_rgb.resize((tw, th), resample=Image.Resampling.LANCZOS)
     gap = 12
     pad_top = 42
     canvas = Image.new("RGB", (tw * 2 + gap, th + pad_top), (11, 12, 14))
-    canvas.paste(orig_fit, (0, pad_top))
-    canvas.paste(generated.convert("RGB"), (tw + gap, pad_top))
+    canvas.paste(orig_rgb, (0, pad_top))
+    canvas.paste(gen_rgb, (tw + gap, pad_top))
 
     draw = ImageDraw.Draw(canvas)
     font = ImageFont.load_default()

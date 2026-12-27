@@ -97,42 +97,87 @@ def classify_pose_from_keypoints(
 
 
 def quick_pose_check(image: Image.Image) -> PoseAnalysis:
-    """Fast heuristic check before heavy diffusion runs (res + aspect ratio)."""
+    """Fast heuristic check before heavy diffusion runs (resolution check only)."""
     w, h = image.size
     warning: str | None = None
     if min(w, h) < 384:
         warning = "Low resolution photo (<384px) — higher resolution recommended."
-    elif w / max(1, h) > 1.4:
-        warning = "Wide landscape frame — auto-cropped to 2:3 portrait for sharper try-on."
     return PoseAnalysis(pose_label="Detected", quality_warning=warning)
 
 
-def smart_portrait_crop(
+def pad_to_canvas(
     image: Image.Image,
-    target_ratio: float = 2.0 / 3.0,
-) -> Image.Image:
-    """Center-crop wide images to a 2:3 portrait ratio so the torso fills the try-on canvas.
+    canvas_size: tuple[int, int] = (576, 864),
+    fill_color: tuple[int, int, int] = (240, 240, 240),
+) -> tuple[Image.Image, tuple[int, int, int, int]]:
+    """Letterbox an image into canvas_size preserving 100% of its pixels and aspect ratio.
 
-    Preserves portrait images untouched (slightly biased upward when cropping wide shots
-    so head and shoulders aren't clipped).
+    Returns (padded_canvas, (left, top, right, bottom)) for lossless unpadding back to
+    the exact user-uploaded dimensions.
     """
     rgb = image.convert("RGB")
-    w, h = rgb.size
-    cur_ratio = w / max(1, h)
-    if cur_ratio <= target_ratio * 1.18:
-        return rgb
+    orig_w, orig_h = rgb.size
+    cw, ch = canvas_size
+    scale = min(cw / max(1, orig_w), ch / max(1, orig_h))
+    fit_w = max(1, int(round(orig_w * scale)))
+    fit_h = max(1, int(round(orig_h * scale)))
 
-    new_w = max(1, int(round(h * target_ratio)))
-    left = max(0, (w - new_w) // 2)
-    return rgb.crop((left, 0, left + new_w, h))
+    resized = rgb.resize((fit_w, fit_h), resample=Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", (cw, ch), fill_color)
+    left = (cw - fit_w) // 2
+    top = (ch - fit_h) // 2
+    canvas.paste(resized, (left, top))
+    return canvas, (left, top, left + fit_w, top + fit_h)
 
 
-def polish_output_hd(image: Image.Image, upscale: bool = True) -> Image.Image:
-    """Apply clean Lanczos 2x upscale and subtle unsharp mask for crisp garment detail."""
+def restore_original_size(
+    generated: Image.Image,
+    crop_box: tuple[int, int, int, int],
+    canvas_size: tuple[int, int],
+    original_size: tuple[int, int],
+    sharpen: bool = True,
+) -> Image.Image:
+    """Unpad generated canvas and resize strictly back to the user's exact (width, height)."""
     from PIL import ImageFilter
 
-    rgb = image.convert("RGB")
-    if upscale:
-        w, h = rgb.size
-        rgb = rgb.resize((w * 2, h * 2), resample=Image.Resampling.LANCZOS)
-    return rgb.filter(ImageFilter.UnsharpMask(radius=1.0, percent=40, threshold=4))
+    gen_w, gen_h = generated.size
+    cw, ch = canvas_size
+    sx = gen_w / max(1, cw)
+    sy = gen_h / max(1, ch)
+
+    left = max(0, int(round(crop_box[0] * sx)))
+    top = max(0, int(round(crop_box[1] * sy)))
+    right = min(gen_w, max(left + 1, int(round(crop_box[2] * sx))))
+    bottom = min(gen_h, max(top + 1, int(round(crop_box[3] * sy))))
+
+    unpadded = generated.convert("RGB").crop((left, top, right, bottom))
+    restored = unpadded.resize(original_size, resample=Image.Resampling.LANCZOS)
+    if sharpen:
+        restored = restored.filter(ImageFilter.UnsharpMask(radius=0.9, percent=35, threshold=4))
+    return restored
+
+
+def remap_keypoints_to_original(
+    keypoints: list[list[float]],
+    crop_box: tuple[int, int, int, int],
+    original_size: tuple[int, int],
+) -> list[list[float]]:
+    """Map keypoints from the padded canvas coordinate space back to exact original pixels."""
+    if not keypoints:
+        return []
+    left, top, right, bottom = crop_box
+    fit_w = max(1.0, float(right - left))
+    fit_h = max(1.0, float(bottom - top))
+    orig_w, orig_h = original_size
+    sx = orig_w / fit_w
+    sy = orig_h / fit_h
+
+    remapped: list[list[float]] = []
+    for pt in keypoints:
+        x = (pt[0] - left) * sx
+        y = (pt[1] - top) * sy
+        score = pt[2] if len(pt) > 2 else 1.0
+        rx = round(max(0.0, min(float(orig_w), x)), 1)
+        ry = round(max(0.0, min(float(orig_h), y)), 1)
+        remapped.append([rx, ry, score])
+    return remapped

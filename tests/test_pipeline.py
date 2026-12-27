@@ -46,7 +46,7 @@ def test_comparison_grid_and_zip(tmp_path: Path) -> None:
     result = Image.new("RGB", (576, 864), (60, 120, 90))
 
     cmp_img = make_comparison_image(person, result, pose_label="Front")
-    assert cmp_img.size[0] > result.size[0] * 2
+    assert cmp_img.size[0] == person.size[0] * 2 + 12
 
     grid = make_multipose_grid(garment, [("Front", result), ("3/4 Turn", result)])
     assert grid.size[0] > 700 and grid.size[1] > 500
@@ -79,16 +79,24 @@ def test_job_store_roundtrip(tmp_path: Path) -> None:
     assert got is not None and got.total_poses == 2 and got.category == "tops"
 
 
-def test_smart_portrait_crop_and_hd_polish() -> None:
-    from app.pose import polish_output_hd, smart_portrait_crop
+def test_exact_original_size_roundtrip() -> None:
+    from app.pose import pad_to_canvas, remap_keypoints_to_original, restore_original_size
 
-    wide = Image.new("RGB", (1280, 720), (180, 170, 165))
-    cropped = smart_portrait_crop(wide)
-    assert cropped.size[0] < cropped.size[1]
-    assert abs((cropped.size[0] / cropped.size[1]) - (2.0 / 3.0)) < 0.02
+    for orig_size in ((1920, 1080), (1080, 1350), (800, 800), (640, 1138)):
+        img = Image.new("RGB", orig_size, (180, 170, 165))
+        padded, crop_box = pad_to_canvas(img, canvas_size=(576, 864))
+        assert padded.size == (576, 864)
+        restored = restore_original_size(
+            padded,
+            crop_box=crop_box,
+            canvas_size=(576, 864),
+            original_size=orig_size,
+            sharpen=True,
+        )
+        assert restored.size == orig_size
 
-    portrait = Image.new("RGB", (576, 864), (180, 170, 165))
-    assert smart_portrait_crop(portrait).size == (576, 864)
-
-    hd = polish_output_hd(portrait, upscale=True)
-    assert hd.size == (1152, 1728)
+    # Verify center keypoint stays centered after pad -> unpad remap
+    _, box = pad_to_canvas(Image.new("RGB", (1200, 800)), canvas_size=(576, 864))
+    remapped = remap_keypoints_to_original([[288.0, 432.0, 0.99]], box, (1200, 800))
+    assert abs(remapped[0][0] - 600.0) < 3.0
+    assert abs(remapped[0][1] - 400.0) < 3.0

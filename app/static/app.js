@@ -190,7 +190,7 @@ function showResult(job, item) {
   el("tag-after").classList.remove("hidden");
   setSplitPercent(50);
 
-  el("active-meta").textContent = `${item.pose_label} · ${item.elapsed_s}s · seed ${item.seed}`;
+  el("active-meta").textContent = `${item.pose_label} · ${item.width}×${item.height} (exact) · ${item.elapsed_s}s · seed ${item.seed}`;
 
   const warn = el("pose-warning");
   if (item.quality_warning) {
@@ -386,24 +386,14 @@ function closeCamModal() {
 function snapWebcamFrame() {
   const v = el("cam-video");
   if (!v.videoWidth || !v.videoHeight) return;
-  const vw = v.videoWidth;
-  const vh = v.videoHeight;
-  const targetRatio = 2 / 3;
-  let sx = 0, sy = 0, sw = vw, sh = vh;
-  if (vw / vh > targetRatio) {
-    sw = Math.round(vh * targetRatio);
-    sx = Math.round((vw - sw) / 2);
-  } else {
-    sh = Math.round(vw / targetRatio);
-    sy = Math.round((vh - sh) / 2);
-  }
+  // Preserve exact camera aspect ratio & dimensions (zero forced crop).
   const c = document.createElement("canvas");
-  c.width = 576;
-  c.height = 864;
+  c.width = v.videoWidth;
+  c.height = v.videoHeight;
   const ctx = c.getContext("2d");
   ctx.translate(c.width, 0);
   ctx.scale(-1, 1);
-  ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  ctx.drawImage(v, 0, 0, c.width, c.height);
   c.toBlob((blob) => {
     if (!blob) return;
     const f = new File([blob], `webcam_pose_${poseFiles.length + 1}.jpg`, { type: "image/jpeg" });
