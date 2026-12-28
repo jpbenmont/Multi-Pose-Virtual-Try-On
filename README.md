@@ -135,3 +135,10 @@ Application source code is released under the **MIT License** ([LICENSE](LICENSE
 | **Wardrobe Catalog Dataset** | [ceyda/fashion-products-small](https://huggingface.co/datasets/ceyda/fashion-products-small) | See dataset card |
 
 **Note on Footwear, Accessories & Pose Synthesis:** FASHN VTON v1.5 natively generates `tops`, `bottoms`, and `one-pieces`. Footwear and Accessories are shown in the **Lookbook Styling** moodboard and clearly labeled so users do not get distorted renders. Synthesizing brand-new body poses from a single photo (e.g., [`franciszzj/Leffa`](https://github.com/franciszzj/Leffa), MIT) typically needs 12–16 GB+ VRAM and is outside the local 8 GB VRAM envelope.
+
+---
+
+## Contributors
+
+- **Jayaprakash P** — `jpbenmont@gmail.com`
+- **Jahnavi V** — `jahnaviv2003@gmail.com`
