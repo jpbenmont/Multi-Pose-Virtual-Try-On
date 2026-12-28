@@ -1,6 +1,6 @@
 MIT License
 
-Copyright (c) 2026 PoseFit Studio Contributors
+Copyright (c) 2026 Jayaprakash P
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-Third-Party Model Notices:
-This license covers the PoseFit Studio application source code only.
-FASHN VTON v1.5, DWPose, and YOLOX weights are governed by the Apache-2.0 License
-(see README.md for attribution links).

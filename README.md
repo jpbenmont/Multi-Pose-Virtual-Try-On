@@ -14,12 +14,12 @@ Upload a photo (or capture one live using the webcam silhouette guide), pick fro
 
 ---
 
-*Originally conceived as a 2024–2025 college virtual try-on project and rebuilt cleanly with the newer **FASHN VTON v1.5** pixel-space MMDiT backbone, exact-size lossless pad/unpad restoration, semantic background pixel-locking (`frame_diff = 0.0000`), a **580-item studio catalog**, a **Live Fitting Room**, and a companion **Chrome Extension**.*
+*Rebuilt around the **FASHN VTON v1.5** pixel-space MMDiT backbone with exact-size lossless pad/unpad restoration, semantic mask compositing to preserve unmasked background/face pixels, a **580-item studio catalog**, a **Live Fitting Room**, and a companion **Chrome Extension**.*
 
 ---
 
-## Live Fitting Room & Chrome Extension (Anywear-Style Workflow)
-- **Live Fitting Room tab:** 30 FPS mirrored webcam preview side-by-side with auto-refreshing, pixel-locked **FASHN VTON v1.5** try-on renders (runs 100% locally on an 8 GB RTX 4060 — ~22s @ 12 steps / ~36s @ 20 steps per refresh; note that true 24 FPS video diffusion requires cloud datacenter GPUs like H100s).
+## Live Fitting Room & Chrome Extension
+- **Live Fitting Room tab:** 30 FPS mirrored webcam preview side-by-side with auto-refreshing **FASHN VTON v1.5** try-on renders (runs locally on an 8 GB RTX 4060 — ~22s @ 12 steps / ~36s @ 20 steps per refresh; note that true 24 FPS video diffusion requires datacenter GPUs like H100s).
 - **Manifest V3 Chrome Extension (`chrome-extension/`):**
   1. Open `chrome://extensions` → enable **Developer mode**
   2. Click **Load unpacked** → select `chrome-extension/`
@@ -36,7 +36,7 @@ flowchart LR
     B --> D["YOLOX + DWPose\n(Pose Angle + Skeleton)"]
     D --> E["FASHN VTON v1.5\n972M Pixel-Space MMDiT\nBF16 CUDA"]
     E -->|"Unpad → Exact orig_w × orig_h"| F["Lookbook Composer\nCompare PNG · Grid · ZIP"]
-    E -->|"WebSocket /ws/jobs/{id}"| G["Obsidian Studio UI\nSplit Slider · DWPose Overlay"]
+    E -->|"WebSocket /ws/jobs/{id}"| G["Web UI\nSplit Slider · DWPose Overlay"]
 ```
 
 ---
@@ -51,10 +51,10 @@ flowchart LR
   - **Footwear:** 120 items *(lookbook styling moodboard)*
   - **Accessories:** 110 items *(lookbook styling moodboard)*
   - Filterable by **Gender** (`All`, `Men`, `Women`, `Unisex`), dynamic **Colour**, instant **Search**, and deterministic **Sort** (`Curated`, `Gender`, `Type`, `Colour`, `Name A–Z`).
-- **Effortless 3-Step Obsidian Studio UI:**
-  1. **Upload Your Photo(s)** (1–6 poses) or click **Take webcam photo** (mirrored `2:3` body silhouette guide + `3s Timer`).
-  2. **Pick Any Outfit** from the sorted wardrobe grid (or **Upload custom**).
-  3. **Click `Try On Selected Item`** → auto-navigates to the Result stage with a studio **scanline loading overlay + live timer**, then reveals the interactive **Before / After split slider**, **DWPose skeleton toggle**, **Maskless vs. Masked** ablation toggle, **Lookbook Contact Sheet**, and **ZIP download**.
+- **3-Step Web Workflow:**
+  1. **Upload Photo(s)** (1–6 poses) or capture via webcam (mirrored `2:3` guide + `3s Timer`).
+  2. **Select an Outfit** from the sorted wardrobe grid (or **Upload custom**).
+  3. **Run `Try On Selected Item`** → live WebSocket progress timer, then **Before / After split slider**, **DWPose skeleton toggle**, **Maskless vs. Masked** comparison, **Lookbook Contact Sheet**, and **ZIP download**.
 
 ---
 
@@ -125,7 +125,7 @@ Measured locally on **NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM)**, `576×86
 ---
 
 ## Credits & Third-Party Licenses
-Application source code is released under the **MIT License** ([LICENSE](LICENSE)). Pretrained weights and catalog dataset are governed by their original authors:
+Application source code is released under the **MIT License** ([LICENSE](LICENSE)). Pretrained weights and catalog dataset are governed by their original authors (see [NOTICE](NOTICE)):
 
 | Component | Source | License |
 | :--- | :--- | :--- |
@@ -134,4 +134,4 @@ Application source code is released under the **MIT License** ([LICENSE](LICENSE
 | **Human Parser** *(masked mode)* | `fashn-human-parser` | **Apache-2.0** |
 | **Wardrobe Catalog Dataset** | [ceyda/fashion-products-small](https://huggingface.co/datasets/ceyda/fashion-products-small) | See dataset card |
 
-**Note on Footwear & Accessories:** FASHN VTON v1.5 natively generates `tops`, `bottoms`, and `one-pieces`. Footwear and Accessories are browsable in the **Lookbook Styling** moodboard and clearly labeled so users never get distorted outputs. Synthesizing brand-new body poses from a single photo (e.g., [`franciszzj/Leffa`](https://github.com/franciszzj/Leffa), MIT) typically needs 12–16 GB+ VRAM and is documented as a cloud-GPU extension in [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md).
+**Note on Footwear, Accessories & Pose Synthesis:** FASHN VTON v1.5 natively generates `tops`, `bottoms`, and `one-pieces`. Footwear and Accessories are shown in the **Lookbook Styling** moodboard and clearly labeled so users do not get distorted renders. Synthesizing brand-new body poses from a single photo (e.g., [`franciszzj/Leffa`](https://github.com/franciszzj/Leffa), MIT) typically needs 12–16 GB+ VRAM and is outside the local 8 GB VRAM envelope.

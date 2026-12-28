@@ -1,0 +1,5 @@
+Third-Party Model Notices
+
+The MIT License in LICENSE covers the PoseFit Studio application source code only.
+FASHN VTON v1.5, DWPose, and YOLOX weights downloaded at runtime are governed by
+the Apache-2.0 License (see README.md for attribution links).

@@ -108,7 +108,7 @@ class FashnVtonEngine:
                         pts[:, 1] *= h
                     return classify_pose_from_keypoints(pts, w, h)
         except Exception as exc:
-            logger.debug("DWPose overlay extraction skipped: %s", exc)
+            logger.warning("DWPose overlay extraction failed; falling back to quick_pose_check: %s", exc)
         return quick_pose_check(person_image)
 
     def generate(
